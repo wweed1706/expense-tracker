@@ -26,32 +26,24 @@ export function AddTransactionModal({
   onClose,
   onSave,
 }: AddTransactionModalProps) {
-  const [type, setType] = useState<TransactionType>('expense')
-  const [title, setTitle] = useState('')
-  const [amount, setAmount] = useState('')
-  const [category, setCategory] = useState<CategoryId>('food')
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10))
-  const [note, setNote] = useState('')
-
-  useEffect(() => {
-    if (!isOpen) return
-    if (editingTransaction) {
-      setType(editingTransaction.type)
-      setTitle(editingTransaction.title)
-      setAmount(String(editingTransaction.amount))
-      setCategory(editingTransaction.category)
-      setDate(editingTransaction.date)
-      setNote(editingTransaction.note ?? '')
-    } else {
-      const firstExpense = categories.find((c) => c.type === 'expense')
-      setType('expense')
-      setTitle('')
-      setAmount('')
-      setCategory(firstExpense?.id ?? 'other')
-      setDate(defaultDate ?? new Date().toISOString().slice(0, 10))
-      setNote('')
-    }
-  }, [isOpen, editingTransaction, defaultDate, categories])
+  const firstExpense = categories.find((c) => c.type === 'expense')
+  const [type, setType] = useState<TransactionType>(
+    () => editingTransaction?.type ?? 'expense',
+  )
+  const [title, setTitle] = useState(() => editingTransaction?.title ?? '')
+  const [amount, setAmount] = useState(() =>
+    editingTransaction ? String(editingTransaction.amount) : '',
+  )
+  const [category, setCategory] = useState<CategoryId>(
+    () => editingTransaction?.category ?? firstExpense?.id ?? 'other',
+  )
+  const [date, setDate] = useState(
+    () =>
+      editingTransaction?.date ??
+      defaultDate ??
+      new Date().toISOString().slice(0, 10),
+  )
+  const [note, setNote] = useState(() => editingTransaction?.note ?? '')
 
   useEffect(() => {
     if (!isOpen) return

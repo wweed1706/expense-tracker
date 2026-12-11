@@ -36,15 +36,12 @@ import {
   exportTransactionsToCsv,
   parseBackupJson,
 } from './utils/backup'
-
-function getMonthKey(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
-}
-
-function calcPctDelta(current: number, previous: number): number | null {
-  if (previous === 0) return null
-  return Math.round(((current - previous) / Math.abs(previous)) * 100)
-}
+import {
+  buildSixMonthCashflow,
+  calcPctDelta,
+  getMonthKey,
+  summarizeTransactions,
+} from './utils/finance'
 
 interface ToastState {
   message: string
@@ -107,6 +104,47 @@ function App() {
     }
   }, [])
 
+  // Keyboard shortcuts: N = add transaction, 1-5 = switch dashboard tabs
+  useEffect(() => {
+    const tabMap: Record<string, DashboardTab> = {
+      '1': 'overview',
+      '2': 'transactions',
+      '3': 'budgets',
+      '4': 'analytics',
+      '5': 'settings',
+    }
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      const target = e.target as HTMLElement | null
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return
+      }
+
+      if (e.key.toLowerCase() === 'n' && !isModalOpen) {
+        e.preventDefault()
+        setEditingTransaction(null)
+        setIsModalOpen(true)
+        return
+      }
+
+      const nextTab = tabMap[e.key]
+      if (nextTab && !isModalOpen) {
+        e.preventDefault()
+        setActiveTab(nextTab)
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isModalOpen])
+
   const categoryMap = useMemo(() => buildCategoryMap(categories), [categories])
   const monthKey = getMonthKey(selectedDate)
   const prevMonthKey = getMonthKey(
@@ -144,36 +182,10 @@ function App() {
     })
   }, [monthlyTransactions, filterType, selectedCategory, searchQuery])
 
-  const summary = useMemo(() => {
-    let totalIncome = 0
-    let totalExpense = 0
-    let incomeCount = 0
-    let expenseCount = 0
-
-    for (const tx of monthlyTransactions) {
-      if (tx.type === 'income') {
-        totalIncome += tx.amount
-        incomeCount += 1
-      } else {
-        totalExpense += tx.amount
-        expenseCount += 1
-      }
-    }
-
-    const savingsRate =
-      totalIncome > 0
-        ? Math.max(0, Math.round(((totalIncome - totalExpense) / totalIncome) * 100))
-        : 0
-
-    return {
-      balance: totalIncome - totalExpense,
-      totalIncome,
-      totalExpense,
-      incomeCount,
-      expenseCount,
-      savingsRate,
-    }
-  }, [monthlyTransactions])
+  const summary = useMemo(
+    () => summarizeTransactions(monthlyTransactions),
+    [monthlyTransactions],
+  )
 
   const momComparison = useMemo<PeriodComparison>(() => {
     let prevIncome = 0
@@ -201,32 +213,10 @@ function App() {
     }
   }, [transactions, prevMonthKey, summary])
 
-  const cashflowData = useMemo<MonthlyCashflowPoint[]>(() => {
-    const points: MonthlyCashflowPoint[] = []
-
-    for (let offset = -5; offset <= 0; offset += 1) {
-      const d = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + offset, 1)
-      const key = getMonthKey(d)
-      let income = 0
-      let expense = 0
-
-      for (const tx of transactions) {
-        if (!tx.date.startsWith(key)) continue
-        if (tx.type === 'income') income += tx.amount
-        else expense += tx.amount
-      }
-
-      points.push({
-        monthKey: key,
-        month: `T${d.getMonth() + 1}`,
-        income,
-        expense,
-        isSelected: offset === 0,
-      })
-    }
-
-    return points
-  }, [transactions, selectedDate])
+  const cashflowData = useMemo<MonthlyCashflowPoint[]>(
+    () => buildSixMonthCashflow(transactions, selectedDate),
+    [transactions, selectedDate],
+  )
 
   const defaultModalDate = useMemo(() => {
     const now = new Date()
@@ -621,17 +611,20 @@ function App() {
         </div>
       </div>
 
-      <AddTransactionModal
-        isOpen={isModalOpen}
-        categories={categories}
-        editingTransaction={editingTransaction}
-        defaultDate={defaultModalDate}
-        onClose={() => {
-          setIsModalOpen(false)
-          setEditingTransaction(null)
-        }}
-        onSave={handleSaveTransaction}
-      />
+      {isModalOpen && (
+        <AddTransactionModal
+          key={editingTransaction?.id ?? `new-${defaultModalDate}`}
+          isOpen={isModalOpen}
+          categories={categories}
+          editingTransaction={editingTransaction}
+          defaultDate={defaultModalDate}
+          onClose={() => {
+            setIsModalOpen(false)
+            setEditingTransaction(null)
+          }}
+          onSave={handleSaveTransaction}
+        />
+      )}
 
       {toast && (
         <div

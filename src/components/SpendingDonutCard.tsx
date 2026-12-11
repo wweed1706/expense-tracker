@@ -30,7 +30,26 @@ export function SpendingDonutCard({
 
   const radius = 58
   const circumference = 2 * Math.PI * radius
-  let cumulativeFraction = 0
+  const segments = items.reduce<
+    {
+      meta: CategoryMeta
+      amount: number
+      percent: number
+      dashLength: number
+      dashOffset: number
+      nextOffset: number
+    }[]
+  >((acc, item) => {
+    const startFraction = acc.length > 0 ? acc[acc.length - 1].nextOffset : 0
+    const fraction = totalExpense > 0 ? item.amount / totalExpense : 0
+    acc.push({
+      ...item,
+      dashLength: Math.max(0, fraction * circumference - 2.5),
+      dashOffset: -startFraction * circumference,
+      nextOffset: startFraction + fraction,
+    })
+    return acc
+  }, [])
 
   return (
     <section className="claret-card rounded-[26px] p-4 sm:p-5">
@@ -62,28 +81,21 @@ export function SpendingDonutCard({
                 strokeWidth="16"
                 stroke="var(--line)"
               />
-              {items.map(({ meta, amount }) => {
-                const fraction = totalExpense > 0 ? amount / totalExpense : 0
-                const dashLength = Math.max(0, fraction * circumference - 2.5)
-                const dashOffset = -cumulativeFraction * circumference
-                cumulativeFraction += fraction
-
-                return (
-                  <circle
-                    key={meta.id}
-                    cx="74"
-                    cy="74"
-                    r={radius}
-                    fill="none"
-                    stroke={meta.color}
-                    strokeWidth="16"
-                    strokeDasharray={`${dashLength} ${circumference}`}
-                    strokeDashoffset={dashOffset}
-                    strokeLinecap="butt"
-                    className="transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                  />
-                )
-              })}
+              {segments.map(({ meta, dashLength, dashOffset }) => (
+                <circle
+                  key={meta.id}
+                  cx="74"
+                  cy="74"
+                  r={radius}
+                  fill="none"
+                  stroke={meta.color}
+                  strokeWidth="16"
+                  strokeDasharray={`${dashLength} ${circumference}`}
+                  strokeDashoffset={dashOffset}
+                  strokeLinecap="butt"
+                  className="transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                />
+              ))}
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
               <span className="text-[11px] font-medium text-[var(--muted)]">
