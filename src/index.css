@@ -3,8 +3,8 @@
 @custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
 
 :root {
-  --font-sans: 'Outfit', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
-  --font-serif: 'Instrument Serif', 'Iowan Old Style', Georgia, serif;
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
+  --font-serif: 'Newsreader', Georgia, serif;
 
   /* Claret Light Mode Tokens */
   --brand: #8d1c3d;
@@ -27,9 +27,9 @@
   --shell-line: rgba(255, 255, 255, 0.72);
 
   --ink: #1d1114;
-  --ink-2: #3d2429;
-  --muted: #6d5a5e;
-  --faint: #9b858b;
+  --ink-2: #361f24;
+  --muted: #564247;
+  --faint: #7c676d;
 
   --solid: #2a1419;
   --on-solid: #fff6f8;

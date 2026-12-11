@@ -84,108 +84,179 @@ export const CATEGORIES: Record<CategoryId, CategoryMeta> = {
   },
 }
 
-export const MONTHLY_BUDGET = 12_000_000
+export const DEFAULT_MONTHLY_BUDGET = 12_000_000
 
-export const CATEGORY_BUDGETS: Partial<Record<CategoryId, number>> = {
+export const DEFAULT_CATEGORY_BUDGETS: Record<
+  'housing' | 'food' | 'shopping' | 'transport' | 'entertainment' | 'health',
+  number
+> = {
   housing: 5_000_000,
   food: 3_000_000,
   shopping: 2_000_000,
   transport: 1_000_000,
-  entertainment: 500_000,
+  entertainment: 600_000,
   health: 1_000_000,
 }
 
 export interface MonthlyCashflowPoint {
+  monthKey: string
   month: string
   income: number
   expense: number
+  isSelected?: boolean
 }
 
-export const CASHFLOW_HISTORY: MonthlyCashflowPoint[] = [
-  { month: 'T7', income: 18_000_000, expense: 10_400_000 },
-  { month: 'T8', income: 19_200_000, expense: 11_100_000 },
-  { month: 'T9', income: 18_500_000, expense: 9_800_000 },
-  { month: 'T10', income: 20_500_000, expense: 12_300_000 },
-  { month: 'T11', income: 19_000_000, expense: 9_500_000 },
-  { month: 'T12', income: 22_000_000, expense: 8_625_000 },
-]
+function buildDateInMonth(baseDate: Date, monthOffset: number, day: number): string {
+  const target = new Date(baseDate.getFullYear(), baseDate.getMonth() + monthOffset, 1)
+  const maxDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate()
+  const safeDay = Math.min(day, maxDay)
+  const y = target.getFullYear()
+  const m = String(target.getMonth() + 1).padStart(2, '0')
+  const d = String(safeDay).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
 
-export const SAMPLE_TRANSACTIONS: Transaction[] = [
-  {
-    id: 'tx-1',
-    title: 'Lương tháng 12',
-    amount: 18_500_000,
-    type: 'income',
-    category: 'salary',
-    date: '2026-12-01',
-    note: 'Chuyển khoản công ty',
-  },
-  {
-    id: 'tx-2',
-    title: 'Tiền thuê nhà & điện nước',
-    amount: 4_800_000,
-    type: 'expense',
-    category: 'housing',
-    date: '2026-12-02',
-    note: 'Bao gồm phí quản lý và internet',
-  },
-  {
-    id: 'tx-3',
-    title: 'Đi siêu thị tuần 1',
-    amount: 920_000,
-    type: 'expense',
-    category: 'food',
-    date: '2026-12-04',
-    note: 'Thực phẩm tươi và đồ gia dụng',
-  },
-  {
-    id: 'tx-4',
-    title: 'Dự án thiết kế landing page',
-    amount: 3_500_000,
-    type: 'income',
-    category: 'freelance',
-    date: '2026-12-05',
-    note: 'Thanh toán đợt cuối',
-  },
-  {
-    id: 'tx-5',
-    title: 'Đổ xăng & gửi xe',
-    amount: 350_000,
-    type: 'expense',
-    category: 'transport',
-    date: '2026-12-06',
-  },
-  {
-    id: 'tx-6',
-    title: 'Cà phê & ăn trưa với bạn',
-    amount: 245_000,
-    type: 'expense',
-    category: 'food',
-    date: '2026-12-08',
-  },
-  {
-    id: 'tx-7',
-    title: 'Mua bàn phím cơ',
-    amount: 1_450_000,
-    type: 'expense',
-    category: 'shopping',
-    date: '2026-12-09',
-    note: 'Nâng cấp góc làm việc',
-  },
-  {
-    id: 'tx-8',
-    title: 'Vé xem phim cuối tuần',
-    amount: 260_000,
-    type: 'expense',
-    category: 'entertainment',
-    date: '2026-12-10',
-  },
-  {
-    id: 'tx-9',
-    title: 'Khám răng định kỳ',
-    amount: 600_000,
-    type: 'expense',
-    category: 'health',
-    date: '2026-12-11',
-  },
-]
+export function createInitialTransactions(): Transaction[] {
+  const now = new Date()
+
+  const currentMonthTx: Transaction[] = [
+    {
+      id: 'tx-cur-1',
+      title: 'Lương hàng tháng',
+      amount: 18_500_000,
+      type: 'income',
+      category: 'salary',
+      date: buildDateInMonth(now, 0, 1),
+      note: 'Chuyển khoản công ty',
+    },
+    {
+      id: 'tx-cur-2',
+      title: 'Tiền thuê nhà & điện nước',
+      amount: 4_800_000,
+      type: 'expense',
+      category: 'housing',
+      date: buildDateInMonth(now, 0, 2),
+      note: 'Bao gồm phí quản lý và internet',
+    },
+    {
+      id: 'tx-cur-3',
+      title: 'Đi siêu thị tuần 1',
+      amount: 920_000,
+      type: 'expense',
+      category: 'food',
+      date: buildDateInMonth(now, 0, 4),
+      note: 'Thực phẩm tươi và đồ gia dụng',
+    },
+    {
+      id: 'tx-cur-4',
+      title: 'Dự án thiết kế landing page',
+      amount: 3_500_000,
+      type: 'income',
+      category: 'freelance',
+      date: buildDateInMonth(now, 0, 5),
+      note: 'Thanh toán đợt cuối',
+    },
+    {
+      id: 'tx-cur-5',
+      title: 'Đổ xăng & gửi xe',
+      amount: 350_000,
+      type: 'expense',
+      category: 'transport',
+      date: buildDateInMonth(now, 0, 6),
+    },
+    {
+      id: 'tx-cur-6',
+      title: 'Cà phê & ăn trưa với bạn',
+      amount: 245_000,
+      type: 'expense',
+      category: 'food',
+      date: buildDateInMonth(now, 0, 8),
+    },
+    {
+      id: 'tx-cur-7',
+      title: 'Mua bàn phím cơ',
+      amount: 1_450_000,
+      type: 'expense',
+      category: 'shopping',
+      date: buildDateInMonth(now, 0, 9),
+      note: 'Nâng cấp góc làm việc',
+    },
+    {
+      id: 'tx-cur-8',
+      title: 'Vé xem phim cuối tuần',
+      amount: 260_000,
+      type: 'expense',
+      category: 'entertainment',
+      date: buildDateInMonth(now, 0, 10),
+    },
+    {
+      id: 'tx-cur-9',
+      title: 'Khám răng định kỳ',
+      amount: 600_000,
+      type: 'expense',
+      category: 'health',
+      date: buildDateInMonth(now, 0, 11),
+    },
+  ]
+
+  const historicalSnapshots = [
+    { offset: -1, salary: 18_500_000, freelance: 1_500_000, housing: 4_800_000, food: 2_650_000, shopping: 1_200_000, transport: 650_000 },
+    { offset: -2, salary: 18_500_000, freelance: 2_000_000, housing: 4_900_000, food: 3_100_000, shopping: 2_800_000, transport: 800_000 },
+    { offset: -3, salary: 18_000_000, freelance: 1_000_000, housing: 4_750_000, food: 2_500_000, shopping: 1_400_000, transport: 700_000 },
+    { offset: -4, salary: 18_000_000, freelance: 1_200_000, housing: 4_800_000, food: 2_900_000, shopping: 1_900_000, transport: 750_000 },
+    { offset: -5, salary: 17_500_000, freelance: 800_000, housing: 4_700_000, food: 2_700_000, shopping: 1_500_000, transport: 680_000 },
+  ]
+
+  const historyTx: Transaction[] = historicalSnapshots.flatMap((snap) => [
+    {
+      id: `tx-h${snap.offset}-sal`,
+      title: 'Lương hàng tháng',
+      amount: snap.salary,
+      type: 'income',
+      category: 'salary',
+      date: buildDateInMonth(now, snap.offset, 1),
+    },
+    {
+      id: `tx-h${snap.offset}-free`,
+      title: 'Thu nhập freelance',
+      amount: snap.freelance,
+      type: 'income',
+      category: 'freelance',
+      date: buildDateInMonth(now, snap.offset, 14),
+    },
+    {
+      id: `tx-h${snap.offset}-house`,
+      title: 'Tiền nhà & hóa đơn',
+      amount: snap.housing,
+      type: 'expense',
+      category: 'housing',
+      date: buildDateInMonth(now, snap.offset, 3),
+    },
+    {
+      id: `tx-h${snap.offset}-food`,
+      title: 'Chi phí ăn uống',
+      amount: snap.food,
+      type: 'expense',
+      category: 'food',
+      date: buildDateInMonth(now, snap.offset, 12),
+    },
+    {
+      id: `tx-h${snap.offset}-shop`,
+      title: 'Mua sắm cá nhân',
+      amount: snap.shopping,
+      type: 'expense',
+      category: 'shopping',
+      date: buildDateInMonth(now, snap.offset, 19),
+    },
+    {
+      id: `tx-h${snap.offset}-trans`,
+      title: 'Di chuyển & xăng xe',
+      amount: snap.transport,
+      type: 'expense',
+      category: 'transport',
+      date: buildDateInMonth(now, snap.offset, 22),
+    },
+  ])
+
+  return [...currentMonthTx, ...historyTx]
+}

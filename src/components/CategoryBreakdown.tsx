@@ -1,3 +1,5 @@
+import { Check, Pencil, X } from 'lucide-react'
+import { useState } from 'react'
 import { CATEGORIES } from '../data/mockData'
 import type { CategoryId, Transaction } from '../types/transaction'
 import { formatCurrency } from '../utils/format'
@@ -6,13 +8,18 @@ interface CategoryBreakdownProps {
   transactions: Transaction[]
   totalExpense: number
   monthlyBudget: number
+  onUpdateMonthlyBudget: (nextLimit: number) => void
 }
 
 export function CategoryBreakdown({
   transactions,
   totalExpense,
   monthlyBudget,
+  onUpdateMonthlyBudget,
 }: CategoryBreakdownProps) {
+  const [isEditingBudget, setIsEditingBudget] = useState(false)
+  const [draftBudget, setDraftBudget] = useState(String(monthlyBudget))
+
   const budgetPercent =
     monthlyBudget > 0 ? Math.min(100, Math.round((totalExpense / monthlyBudget) * 100)) : 0
   const remaining = monthlyBudget - totalExpense
@@ -33,28 +40,85 @@ export function CategoryBreakdown({
     }))
     .sort((a, b) => b.amount - a.amount)
 
+  const handleOpenEdit = () => {
+    setDraftBudget(String(monthlyBudget))
+    setIsEditingBudget(true)
+  }
+
+  const handleSaveBudget = (e: React.FormEvent) => {
+    e.preventDefault()
+    const parsed = Number(draftBudget)
+    if (parsed > 0) {
+      onUpdateMonthlyBudget(parsed)
+    }
+    setIsEditingBudget(false)
+  }
+
   return (
     <aside className="space-y-[18px]">
       <div className="claret-card rounded-[30px] p-6">
-        <div className="flex items-center justify-between">
-          <h2 className="text-[20px] font-normal tracking-[-0.4px] text-[var(--ink)]">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[20px] font-medium tracking-[-0.4px] text-[var(--ink)]">
             Ngân sách{' '}
-            <em className="font-serif-accent text-[1.08em] text-[var(--brand)]">
+            <em className="font-serif-accent text-[1.12em] text-[var(--brand)]">
               tháng
             </em>
           </h2>
-          <span
-            className={`rounded-full px-3 py-1 text-xs font-semibold tabular-nums ${
-              isOverBudget
-                ? 'bg-[var(--red-bg)] text-[var(--red)]'
-                : budgetPercent >= 80
-                  ? 'bg-[var(--amber-bg)] text-[var(--amber)]'
-                  : 'bg-[var(--brand-soft)] text-[var(--brand)]'
-            }`}
-          >
-            {budgetPercent}%
-          </span>
+          <div className="flex items-center gap-2">
+            <span
+              className={`rounded-full px-3 py-1 text-xs font-semibold tabular-nums ${
+                isOverBudget
+                  ? 'bg-[var(--red-bg)] text-[var(--red)]'
+                  : budgetPercent >= 80
+                    ? 'bg-[var(--amber-bg)] text-[var(--amber)]'
+                    : 'bg-[var(--brand-soft)] text-[var(--brand)]'
+              }`}
+            >
+              {budgetPercent}%
+            </span>
+            {!isEditingBudget && (
+              <button
+                type="button"
+                onClick={handleOpenEdit}
+                title="Chỉnh hạn mức tháng"
+                aria-label="Chỉnh hạn mức tháng"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--soft)] text-[var(--muted)] transition hover:bg-[var(--soft-3)] hover:text-[var(--ink)]"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
         </div>
+
+        {isEditingBudget && (
+          <form onSubmit={handleSaveBudget} className="mt-4 flex items-center gap-2">
+            <input
+              type="number"
+              min="100000"
+              step="100000"
+              value={draftBudget}
+              onChange={(e) => setDraftBudget(e.target.value)}
+              aria-label="Hạn mức tháng (VND)"
+              className="h-9 flex-1 rounded-full border border-[var(--line-2)] bg-[var(--soft-2)] px-3.5 text-xs font-semibold text-[var(--ink)] tabular-nums focus:border-[var(--brand)] focus:outline-none"
+              autoFocus
+            />
+            <button
+              type="submit"
+              aria-label="Lưu hạn mức"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--brand)] text-white transition hover:brightness-110"
+            >
+              <Check className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsEditingBudget(false)}
+              aria-label="Hủy"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--soft)] text-[var(--muted)] transition hover:text-[var(--ink)]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </form>
+        )}
 
         <div className="mt-5 h-3 w-full overflow-hidden rounded-full bg-[var(--line)]">
           <div
@@ -95,9 +159,9 @@ export function CategoryBreakdown({
       </div>
 
       <div className="claret-card rounded-[30px] p-6">
-        <h2 className="text-[20px] font-normal tracking-[-0.4px] text-[var(--ink)]">
+        <h2 className="text-[20px] font-medium tracking-[-0.4px] text-[var(--ink)]">
           Top{' '}
-          <em className="font-serif-accent text-[1.08em] text-[var(--brand)]">
+          <em className="font-serif-accent text-[1.12em] text-[var(--brand)]">
             danh mục
           </em>
         </h2>

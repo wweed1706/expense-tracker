@@ -4,7 +4,6 @@ import {
   Menu,
   Moon,
   Plus,
-  Search,
   Sun,
 } from 'lucide-react'
 import type { Theme } from '../hooks/useTheme'
@@ -14,8 +13,6 @@ interface TopbarProps {
   activeTab: DashboardTab
   monthLabel: string
   theme: Theme
-  searchQuery: string
-  onSearchChange: (q: string) => void
   onToggleTheme: () => void
   onPrevMonth: () => void
   onNextMonth: () => void
@@ -30,12 +27,34 @@ const TAB_HEADINGS: Record<DashboardTab, { lead: string; accent: string }> = {
   analytics: { lead: 'Báo cáo', accent: 'dòng tiền' },
 }
 
+const WEEKDAYS_VI = [
+  'Chủ Nhật',
+  'Thứ Hai',
+  'Thứ Ba',
+  'Thứ Tư',
+  'Thứ Năm',
+  'Thứ Sáu',
+  'Thứ Bảy',
+]
+
+function getDynamicGreeting(): string {
+  const now = new Date()
+  const weekday = WEEKDAYS_VI[now.getDay()]
+  const day = String(now.getDate()).padStart(2, '0')
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const hour = now.getHours()
+
+  let greeting = 'Chào buổi tối'
+  if (hour >= 5 && hour < 12) greeting = 'Chào buổi sáng'
+  else if (hour >= 12 && hour < 18) greeting = 'Chào buổi chiều'
+
+  return `${weekday}, ${day}/${month} · ${greeting}`
+}
+
 export function Topbar({
   activeTab,
   monthLabel,
   theme,
-  searchQuery,
-  onSearchChange,
   onToggleTheme,
   onPrevMonth,
   onNextMonth,
@@ -43,6 +62,7 @@ export function Topbar({
   onOpenMobileMenu,
 }: TopbarProps) {
   const { lead, accent } = TAB_HEADINGS[activeTab]
+  const greetingLabel = getDynamicGreeting()
 
   return (
     <header className="flex flex-wrap items-center justify-between gap-4 pb-1">
@@ -58,11 +78,11 @@ export function Topbar({
 
         <div>
           <p className="text-xs font-medium text-[var(--muted)]">
-            Thứ Sáu, 11/12 · Xin chào 👋
+            {greetingLabel}
           </p>
-          <h1 className="text-[26px] font-normal leading-tight tracking-[-0.8px] text-[var(--ink)] sm:text-[32px]">
+          <h1 className="text-[24px] font-medium leading-tight tracking-[-0.6px] text-[var(--ink)] sm:text-[30px]">
             {lead}{' '}
-            <em className="font-serif-accent text-[1.08em] text-[var(--brand)]">
+            <em className="font-serif-accent text-[1.12em] text-[var(--brand)]">
               {accent}
             </em>
           </h1>
@@ -70,17 +90,6 @@ export function Topbar({
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-        <div className="relative hidden md:block">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Tìm giao dịch, ghi chú..."
-            className="h-11 w-56 rounded-full border border-[var(--edge-card)] bg-[var(--soft-2)] pl-10 pr-4 text-sm text-[var(--ink)] placeholder:text-[var(--muted)] transition focus:w-64 focus:border-[var(--brand)] focus:bg-[var(--soft-3)] focus:outline-none"
-          />
-        </div>
-
         <div className="flex h-11 items-center rounded-full border border-[var(--edge-card)] bg-[var(--soft-2)] px-1.5">
           <button
             type="button"

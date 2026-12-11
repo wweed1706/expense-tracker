@@ -1,4 +1,4 @@
-import { Search, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { Pencil, Search, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { CATEGORIES } from '../data/mockData'
 import type { CategoryId, Transaction, TransactionType } from '../types/transaction'
 import { formatCurrency, formatShortDate } from '../utils/format'
@@ -14,6 +14,7 @@ interface TransactionListProps {
   onCategoryChange: (category: 'all' | CategoryId) => void
   searchQuery: string
   onSearchChange: (query: string) => void
+  onEditTransaction: (tx: Transaction) => void
   onDeleteTransaction: (id: string) => void
 }
 
@@ -33,15 +34,16 @@ export function TransactionList({
   onCategoryChange,
   searchQuery,
   onSearchChange,
+  onEditTransaction,
   onDeleteTransaction,
 }: TransactionListProps) {
   return (
     <section className="claret-card rounded-[30px] p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-[20px] font-normal tracking-[-0.4px] text-[var(--ink)]">
+          <h2 className="text-[20px] font-medium tracking-[-0.4px] text-[var(--ink)]">
             {title}{' '}
-            <em className="font-serif-accent text-[1.08em] text-[var(--brand)]">
+            <em className="font-serif-accent text-[1.12em] text-[var(--brand)]">
               {accentWord}
             </em>
           </h2>
@@ -154,9 +156,9 @@ export function TransactionList({
                   </div>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-2.5">
+                <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                   <span
-                    className={`text-sm font-semibold tabular-nums sm:text-[15px] ${
+                    className={`mr-1 text-sm font-semibold tabular-nums sm:text-[15px] ${
                       isIncome ? 'text-[var(--green)]' : 'text-[var(--ink)]'
                     }`}
                   >
@@ -166,11 +168,22 @@ export function TransactionList({
 
                   <button
                     type="button"
+                    onClick={() => onEditTransaction(tx)}
+                    aria-label={`Sửa ${tx.title}`}
+                    title="Chỉnh sửa"
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted)] opacity-100 transition hover:bg-[var(--soft-3)] hover:text-[var(--ink)] sm:opacity-0 sm:group-hover:opacity-100"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => onDeleteTransaction(tx.id)}
                     aria-label={`Xóa ${tx.title}`}
+                    title="Xóa"
                     className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted)] opacity-100 transition hover:bg-[var(--red-bg)] hover:text-[var(--red)] sm:opacity-0 sm:group-hover:opacity-100"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </li>

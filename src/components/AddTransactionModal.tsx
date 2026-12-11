@@ -1,19 +1,23 @@
 import { X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CATEGORIES } from '../data/mockData'
 import type { CategoryId, Transaction, TransactionType } from '../types/transaction'
 import { CategoryIcon } from './CategoryIcon'
 
 interface AddTransactionModalProps {
   isOpen: boolean
+  editingTransaction?: Transaction | null
+  defaultDate?: string
   onClose: () => void
-  onAdd: (transaction: Omit<Transaction, 'id'>) => void
+  onSave: (transaction: Omit<Transaction, 'id'>, editingId?: string) => void
 }
 
 export function AddTransactionModal({
   isOpen,
+  editingTransaction,
+  defaultDate,
   onClose,
-  onAdd,
+  onSave,
 }: AddTransactionModalProps) {
   const [type, setType] = useState<TransactionType>('expense')
   const [title, setTitle] = useState('')
@@ -22,8 +26,28 @@ export function AddTransactionModal({
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [note, setNote] = useState('')
 
+  useEffect(() => {
+    if (!isOpen) return
+    if (editingTransaction) {
+      setType(editingTransaction.type)
+      setTitle(editingTransaction.title)
+      setAmount(String(editingTransaction.amount))
+      setCategory(editingTransaction.category)
+      setDate(editingTransaction.date)
+      setNote(editingTransaction.note ?? '')
+    } else {
+      setType('expense')
+      setTitle('')
+      setAmount('')
+      setCategory('food')
+      setDate(defaultDate ?? new Date().toISOString().slice(0, 10))
+      setNote('')
+    }
+  }, [isOpen, editingTransaction, defaultDate])
+
   if (!isOpen) return null
 
+  const isEditing = Boolean(editingTransaction)
   const availableCategories = Object.values(CATEGORIES).filter(
     (c) => c.type === type,
   )
@@ -39,18 +63,18 @@ export function AddTransactionModal({
     const parsedAmount = Number(amount)
     if (!title.trim() || !parsedAmount || parsedAmount <= 0) return
 
-    onAdd({
-      title: title.trim(),
-      amount: parsedAmount,
-      type,
-      category,
-      date,
-      note: note.trim() || undefined,
-    })
+    onSave(
+      {
+        title: title.trim(),
+        amount: parsedAmount,
+        type,
+        category,
+        date,
+        note: note.trim() || undefined,
+      },
+      editingTransaction?.id,
+    )
 
-    setTitle('')
-    setAmount('')
-    setNote('')
     onClose()
   }
 
@@ -59,16 +83,16 @@ export function AddTransactionModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="add-transaction-title"
+      aria-labelledby="transaction-modal-title"
     >
       <div className="claret-modal w-full max-w-md rounded-[30px] p-6">
         <div className="flex items-center justify-between">
           <h2
-            id="add-transaction-title"
-            className="text-[22px] font-normal tracking-[-0.4px] text-[var(--ink)]"
+            id="transaction-modal-title"
+            className="text-[22px] font-medium tracking-[-0.4px] text-[var(--ink)]"
           >
-            Thêm{' '}
-            <em className="font-serif-accent text-[1.08em] text-[var(--brand)]">
+            {isEditing ? 'Chỉnh sửa' : 'Thêm'}{' '}
+            <em className="font-serif-accent text-[1.1em] text-[var(--brand)]">
               giao dịch
             </em>
           </h2>
@@ -204,7 +228,7 @@ export function AddTransactionModal({
               type="submit"
               className="rounded-full bg-[var(--brand)] px-5 py-2.5 text-sm font-medium text-white shadow-md shadow-[var(--brand)]/25 transition hover:brightness-110"
             >
-              Lưu giao dịch
+              {isEditing ? 'Cập nhật' : 'Lưu giao dịch'}
             </button>
           </div>
         </form>

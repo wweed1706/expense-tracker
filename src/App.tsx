@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { RotateCcw, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AddTransactionModal } from './components/AddTransactionModal'
 import { BudgetGrid } from './components/BudgetGrid'
 import { CashflowChart } from './components/CashflowChart'
@@ -9,29 +10,56 @@ import { SummaryCards } from './components/SummaryCards'
 import { Topbar } from './components/Topbar'
 import { TransactionList } from './components/TransactionList'
 import {
-  CASHFLOW_HISTORY,
-  MONTHLY_BUDGET,
-  SAMPLE_TRANSACTIONS,
+  createInitialTransactions,
+  DEFAULT_CATEGORY_BUDGETS,
+  DEFAULT_MONTHLY_BUDGET,
+  type MonthlyCashflowPoint,
 } from './data/mockData'
+import { useLocalStorage } from './hooks/useLocalStorage'
 import { useTheme } from './hooks/useTheme'
 import type { CategoryId, Transaction, TransactionType } from './types/transaction'
+
+function getMonthKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+}
 
 function App() {
   const { theme, toggleTheme } = useTheme()
   const [activeTab, setActiveTab] = useState<DashboardTab>('overview')
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
 
-  const [transactions, setTransactions] = useState<Transaction[]>(SAMPLE_TRANSACTIONS)
-  const [selectedDate, setSelectedDate] = useState(() => new Date(2026, 11, 1))
+  const [transactions, setTransactions] = useLocalStorage<Transaction[]>(
+    'expense-tracker-transactions-v1',
+    createInitialTransactions,
+  )
+  const [monthlyBudget, setMonthlyBudget] = useLocalStorage<number>(
+    'expense-tracker-monthly-budget-v1',
+    DEFAULT_MONTHLY_BUDGET,
+  )
+  const [categoryBudgets, setCategoryBudgets] = useLocalStorage<
+    Partial<Record<CategoryId, number>>
+  >('expense-tracker-category-budgets-v1', DEFAULT_CATEGORY_BUDGETS)
+
+  const [selectedDate, setSelectedDate] = useState(() => {
+    const now = new Date()
+    return new Date(now.getFullYear(), now.getMonth(), 1)
+  })
   const [filterType, setFilterType] = useState<'all' | TransactionType>('all')
   const [selectedCategory, setSelectedCategory] = useState<'all' | CategoryId>('all')
   const [searchQuery, setSearchQuery] = useState('')
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false)
 
-  const monthKey = `${selectedDate.getFullYear()}-${String(
-    selectedDate.getMonth() + 1,
-  ).padStart(2, '0')}`
+  const [isModalOpen, setIsModalOpen] = useState(false)
+  const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null)
+  const [deletedUndo, setDeletedUndo] = useState<Transaction | null>(null)
+  const undoTimerRef = useRef<number | null>(null)
 
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current)
+    }
+  }, [])
+
+  const monthKey = getMonthKey(selectedDate)
   const monthLabel = `Tháng ${selectedDate.getMonth() + 1}, ${selectedDate.getFullYear()}`
 
   const handlePrevMonth = () => {
@@ -89,27 +117,95 @@ function App() {
     }
   }, [monthlyTransactions])
 
-  const cashflowData = useMemo(() => {
-    if (monthKey === '2026-12') {
-      return CASHFLOW_HISTORY.map((item, idx) =>
-        idx === CASHFLOW_HISTORY.length - 1
-          ? { ...item, income: summary.totalIncome, expense: summary.totalExpense }
-          : item,
-      )
-    }
-    return CASHFLOW_HISTORY
-  }, [monthKey, summary.totalIncome, summary.totalExpense])
+  // Dynamically compute 6-month cashflow ending at selectedDate
+  const cashflowData = useMemo<MonthlyCashflowPoint[]>(() => {
+    const points: MonthlyCashflowPoint[] = []
 
-  const handleAddTransaction = (newTx: Omit<Transaction, 'id'>) => {
+    for (let offset = -5; offset <= 0; offset += 1) {
+      const d = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + offset, 1)
+      const key = getMonthKey(d)
+      let income = 0
+      let expense = 0
+
+      for (const tx of transactions) {
+        if (!tx.date.startsWith(key)) continue
+        if (tx.type === 'income') income += tx.amount
+        else expense += tx.amount
+      }
+
+      points.push({
+        monthKey: key,
+        month: `T${d.getMonth() + 1}`,
+        income,
+        expense,
+        isSelected: offset === 0,
+      })
+    }
+
+    return points
+  }, [transactions, selectedDate])
+
+  const defaultModalDate = useMemo(() => {
+    const now = new Date()
+    if (getMonthKey(now) === monthKey) {
+      return now.toISOString().slice(0, 10)
+    }
+    return `${monthKey}-01`
+  }, [monthKey])
+
+  const handleOpenAddModal = () => {
+    setEditingTransaction(null)
+    setIsModalOpen(true)
+  }
+
+  const handleOpenEditModal = (tx: Transaction) => {
+    setEditingTransaction(tx)
+    setIsModalOpen(true)
+  }
+
+  const handleSaveTransaction = (
+    data: Omit<Transaction, 'id'>,
+    editingId?: string,
+  ) => {
+    if (editingId) {
+      setTransactions((prev) =>
+        prev.map((tx) => (tx.id === editingId ? { ...data, id: editingId } : tx)),
+      )
+      return
+    }
+
     const created: Transaction = {
-      ...newTx,
+      ...data,
       id: `tx-${Date.now()}`,
     }
     setTransactions((prev) => [created, ...prev])
   }
 
   const handleDeleteTransaction = (id: string) => {
+    const target = transactions.find((tx) => tx.id === id)
+    if (!target) return
+
     setTransactions((prev) => prev.filter((tx) => tx.id !== id))
+    setDeletedUndo(target)
+
+    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current)
+    undoTimerRef.current = window.setTimeout(() => {
+      setDeletedUndo(null)
+    }, 5000)
+  }
+
+  const handleUndoDelete = () => {
+    if (!deletedUndo) return
+    setTransactions((prev) => [deletedUndo, ...prev])
+    setDeletedUndo(null)
+    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current)
+  }
+
+  const handleUpdateCategoryBudget = (categoryId: CategoryId, nextLimit: number) => {
+    setCategoryBudgets((prev) => ({
+      ...prev,
+      [categoryId]: nextLimit,
+    }))
   }
 
   return (
@@ -120,7 +216,7 @@ function App() {
           onSelectTab={setActiveTab}
           theme={theme}
           onToggleTheme={toggleTheme}
-          onOpenAddModal={() => setIsAddModalOpen(true)}
+          onOpenAddModal={handleOpenAddModal}
           isOpenMobile={isMobileMenuOpen}
           onCloseMobile={() => setIsMobileMenuOpen(false)}
         />
@@ -130,12 +226,10 @@ function App() {
             activeTab={activeTab}
             monthLabel={monthLabel}
             theme={theme}
-            searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
             onToggleTheme={toggleTheme}
             onPrevMonth={handlePrevMonth}
             onNextMonth={handleNextMonth}
-            onOpenAddModal={() => setIsAddModalOpen(true)}
+            onOpenAddModal={handleOpenAddModal}
             onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
           />
 
@@ -172,6 +266,7 @@ function App() {
                       onCategoryChange={setSelectedCategory}
                       searchQuery={searchQuery}
                       onSearchChange={setSearchQuery}
+                      onEditTransaction={handleOpenEditModal}
                       onDeleteTransaction={handleDeleteTransaction}
                     />
                   </div>
@@ -179,7 +274,8 @@ function App() {
                     <CategoryBreakdown
                       transactions={monthlyTransactions}
                       totalExpense={summary.totalExpense}
-                      monthlyBudget={MONTHLY_BUDGET}
+                      monthlyBudget={monthlyBudget}
+                      onUpdateMonthlyBudget={setMonthlyBudget}
                     />
                   </div>
                 </div>
@@ -197,6 +293,7 @@ function App() {
                 onCategoryChange={setSelectedCategory}
                 searchQuery={searchQuery}
                 onSearchChange={setSearchQuery}
+                onEditTransaction={handleOpenEditModal}
                 onDeleteTransaction={handleDeleteTransaction}
               />
             )}
@@ -204,13 +301,18 @@ function App() {
             {activeTab === 'budgets' && (
               <div className="grid grid-cols-1 gap-[18px] xl:grid-cols-12">
                 <div className="xl:col-span-8">
-                  <BudgetGrid transactions={monthlyTransactions} />
+                  <BudgetGrid
+                    transactions={monthlyTransactions}
+                    categoryBudgets={categoryBudgets}
+                    onUpdateCategoryBudget={handleUpdateCategoryBudget}
+                  />
                 </div>
                 <div className="xl:col-span-4">
                   <CategoryBreakdown
                     transactions={monthlyTransactions}
                     totalExpense={summary.totalExpense}
-                    monthlyBudget={MONTHLY_BUDGET}
+                    monthlyBudget={monthlyBudget}
+                    onUpdateMonthlyBudget={setMonthlyBudget}
                   />
                 </div>
               </div>
@@ -243,10 +345,42 @@ function App() {
       </div>
 
       <AddTransactionModal
-        isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        onAdd={handleAddTransaction}
+        isOpen={isModalOpen}
+        editingTransaction={editingTransaction}
+        defaultDate={defaultModalDate}
+        onClose={() => {
+          setIsModalOpen(false)
+          setEditingTransaction(null)
+        }}
+        onSave={handleSaveTransaction}
       />
+
+      {deletedUndo && (
+        <div
+          role="status"
+          className="claret-modal fixed right-5 bottom-5 z-50 flex items-center gap-3 rounded-full py-2.5 pl-4 pr-3 text-sm text-[var(--ink)]"
+        >
+          <span className="max-w-52 truncate text-xs font-medium">
+            Đã xóa &ldquo;{deletedUndo.title}&rdquo;
+          </span>
+          <button
+            type="button"
+            onClick={handleUndoDelete}
+            className="inline-flex items-center gap-1 rounded-full bg-[var(--brand)] px-3 py-1 text-xs font-semibold text-white transition hover:brightness-110"
+          >
+            <RotateCcw className="h-3 w-3" />
+            Hoàn tác
+          </button>
+          <button
+            type="button"
+            onClick={() => setDeletedUndo(null)}
+            aria-label="Đóng thông báo"
+            className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--muted)] hover:bg-[var(--soft)] hover:text-[var(--ink)]"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
     </div>
   )
 }
