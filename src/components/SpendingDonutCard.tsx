@@ -1,0 +1,125 @@
+import { CATEGORIES } from '../data/mockData'
+import type { CategoryId, Transaction } from '../types/transaction'
+import { formatCompactCurrency, formatCurrency } from '../utils/format'
+
+interface SpendingDonutCardProps {
+  transactions: Transaction[]
+  totalExpense: number
+}
+
+export function SpendingDonutCard({
+  transactions,
+  totalExpense,
+}: SpendingDonutCardProps) {
+  const expenseByCategory = transactions
+    .filter((tx) => tx.type === 'expense')
+    .reduce<Partial<Record<CategoryId, number>>>((acc, tx) => {
+      acc[tx.category] = (acc[tx.category] ?? 0) + tx.amount
+      return acc
+    }, {})
+
+  const items = Object.entries(expenseByCategory)
+    .map(([categoryId, amount]) => ({
+      meta: CATEGORIES[categoryId as CategoryId],
+      amount: amount ?? 0,
+      percent: totalExpense > 0 ? Math.round(((amount ?? 0) / totalExpense) * 100) : 0,
+    }))
+    .sort((a, b) => b.amount - a.amount)
+
+  const radius = 58
+  const circumference = 2 * Math.PI * radius
+  let cumulativeFraction = 0
+
+  return (
+    <section className="claret-card rounded-[30px] p-6">
+      <div>
+        <h2 className="text-[20px] font-normal tracking-[-0.4px] text-[var(--ink)]">
+          Phân bổ{' '}
+          <em className="font-serif-accent text-[1.08em] text-[var(--brand)]">
+            chi tiêu
+          </em>
+        </h2>
+        <p className="mt-0.5 text-xs text-[var(--muted)]">
+          Tỉ trọng các danh mục trong tháng
+        </p>
+      </div>
+
+      {items.length === 0 ? (
+        <div className="flex h-52 items-center justify-center text-xs text-[var(--muted)]">
+          Chưa có dữ liệu chi tiêu trong tháng này.
+        </div>
+      ) : (
+        <>
+          <div className="relative mx-auto my-5 flex h-40 w-40 items-center justify-center">
+            <svg viewBox="0 0 148 148" className="h-full w-full -rotate-90">
+              <circle
+                cx="74"
+                cy="74"
+                r={radius}
+                fill="none"
+                strokeWidth="16"
+                stroke="var(--line)"
+              />
+              {items.map(({ meta, amount }) => {
+                const fraction = totalExpense > 0 ? amount / totalExpense : 0
+                const dashLength = Math.max(0, fraction * circumference - 2.5)
+                const dashOffset = -cumulativeFraction * circumference
+                cumulativeFraction += fraction
+
+                return (
+                  <circle
+                    key={meta.id}
+                    cx="74"
+                    cy="74"
+                    r={radius}
+                    fill="none"
+                    stroke={meta.color}
+                    strokeWidth="16"
+                    strokeDasharray={`${dashLength} ${circumference}`}
+                    strokeDashoffset={dashOffset}
+                    strokeLinecap="butt"
+                  />
+                )
+              })}
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+              <span className="text-[11px] font-medium text-[var(--muted)]">
+                Tổng chi
+              </span>
+              <span className="mt-0.5 text-lg font-medium tracking-[-0.4px] text-[var(--ink)] tabular-nums">
+                {formatCompactCurrency(totalExpense)}
+              </span>
+            </div>
+          </div>
+
+          <ul className="space-y-2.5">
+            {items.slice(0, 5).map(({ meta, amount, percent }) => (
+              <li
+                key={meta.id}
+                className="flex items-center justify-between rounded-[14px] px-2 py-1 text-xs transition hover:bg-[var(--soft)]"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: meta.color }}
+                  />
+                  <span className="truncate font-medium text-[var(--ink-2)]">
+                    {meta.label}
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-2 tabular-nums">
+                  <span className="font-semibold text-[var(--ink)]">
+                    {formatCurrency(amount)}
+                  </span>
+                  <span className="w-8 text-right text-[var(--muted)]">
+                    {percent}%
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  )
+}

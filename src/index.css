@@ -1,0 +1,224 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  --font-sans: 'Outfit', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
+  --font-serif: 'Instrument Serif', 'Iowan Old Style', Georgia, serif;
+
+  /* Claret Light Mode Tokens */
+  --brand: #8d1c3d;
+  --brand-light: #c04765;
+  --brand-deep: #68102b;
+  --brand-soft: #f8dde4;
+
+  --page: #cbbab2;
+  --shell: rgba(255, 253, 254, 0.36);
+  --card: rgba(255, 255, 255, 0.52);
+  --card-solid: #fffafb;
+  --card-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.74), rgba(255, 255, 255, 0.44));
+  --soft: rgba(255, 255, 255, 0.42);
+  --soft-2: rgba(255, 255, 255, 0.60);
+  --soft-3: rgba(255, 255, 255, 0.78);
+
+  --line: rgba(80, 18, 36, 0.10);
+  --line-2: rgba(80, 18, 36, 0.17);
+  --edge-card: rgba(255, 255, 255, 0.65);
+  --shell-line: rgba(255, 255, 255, 0.72);
+
+  --ink: #1d1114;
+  --ink-2: #3d2429;
+  --muted: #6d5a5e;
+  --faint: #9b858b;
+
+  --solid: #2a1419;
+  --on-solid: #fff6f8;
+  --fx-dark: #2a1419;
+
+  --dock-1: rgba(62, 20, 34, 0.74);
+  --dock-2: rgba(40, 12, 22, 0.80);
+  --dock-3: rgba(22, 5, 12, 0.86);
+  --on-dock: #fdeaef;
+  --dock-disc: #fff6f8;
+  --on-disc: #2e0612;
+
+  --green: #1f9355;
+  --green-bg: rgba(31, 147, 85, 0.14);
+  --red: #d8304a;
+  --red-bg: rgba(216, 48, 74, 0.14);
+  --amber: #c27d08;
+  --amber-bg: rgba(215, 146, 17, 0.16);
+  --blue: #3d6ff0;
+  --blue-bg: rgba(61, 111, 240, 0.14);
+
+  --c1: #a32048;
+  --c2: #2a6fd6;
+  --c3: #10997a;
+  --c4: #7047cf;
+  --c5: #d79211;
+
+  --shadow-card:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -30px 50px -50px rgba(255, 255, 255, 0.7),
+    0 24px 48px -34px rgba(70, 12, 30, 0.45);
+  --shadow-shell: 0 32px 80px -36px rgba(56, 10, 24, 0.42);
+
+  color-scheme: light;
+}
+
+[data-theme="dark"],
+.dark {
+  --brand: #b73154;
+  --brand-light: #de7089;
+  --brand-deep: #8d1c3d;
+  --brand-soft: #4e1726;
+
+  --page: #0a0407;
+  --shell: rgba(24, 10, 15, 0.48);
+  --card: rgba(40, 19, 27, 0.54);
+  --card-solid: #231017;
+  --card-bg: linear-gradient(155deg, rgba(74, 36, 48, 0.52), rgba(28, 12, 18, 0.48));
+  --soft: rgba(255, 255, 255, 0.07);
+  --soft-2: rgba(255, 255, 255, 0.11);
+  --soft-3: rgba(255, 255, 255, 0.16);
+
+  --line: rgba(255, 255, 255, 0.09);
+  --line-2: rgba(255, 255, 255, 0.15);
+  --edge-card: rgba(255, 255, 255, 0.14);
+  --shell-line: rgba(255, 255, 255, 0.14);
+
+  --ink: #f8eff1;
+  --ink-2: #ddc8ce;
+  --muted: #a69096;
+  --faint: #6f5a60;
+
+  --solid: #f8eff1;
+  --on-solid: #1a0a10;
+  --fx-dark: #2c141c;
+
+  --dock-1: rgba(54, 20, 32, 0.68);
+  --dock-2: rgba(32, 11, 19, 0.76);
+  --dock-3: rgba(14, 3, 8, 0.84);
+  --on-dock: #fdeaef;
+  --dock-disc: #f8eff1;
+  --on-disc: #2e0612;
+
+  --green: #34d399;
+  --green-bg: rgba(31, 147, 85, 0.22);
+  --red: #fb7185;
+  --red-bg: rgba(216, 48, 74, 0.22);
+  --amber: #fbbf24;
+  --amber-bg: rgba(215, 146, 17, 0.22);
+  --blue: #60a5fa;
+  --blue-bg: rgba(61, 111, 240, 0.22);
+
+  --c1: #d4486b;
+  --c2: #4b85e8;
+  --c3: #17a886;
+  --c4: #9a79e6;
+  --c5: #e0a52f;
+
+  --shadow-card:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -30px 50px -50px rgba(255, 255, 255, 0.08),
+    0 26px 52px -34px rgba(0, 0, 0, 0.9);
+  --shadow-shell: 0 36px 90px -30px rgba(0, 0, 0, 0.85);
+
+  color-scheme: dark;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.4;
+    background-color: var(--page);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    transition: background-color 220ms ease, color 220ms ease;
+  }
+}
+
+/* Atmospheric room backdrop behind frosted shell */
+.claret-room {
+  background-color: var(--page);
+  background-image:
+    radial-gradient(60% 55% at 12% 8%, rgba(192, 71, 101, 0.34), transparent 65%),
+    radial-gradient(50% 50% at 88% 14%, rgba(255, 232, 224, 0.55), transparent 65%),
+    radial-gradient(55% 55% at 72% 88%, rgba(141, 28, 61, 0.24), transparent 68%),
+    linear-gradient(145deg, #d7c5bc 0%, #c6b0a7 48%, #b99ea1 100%);
+  background-attachment: fixed;
+}
+
+[data-theme="dark"] .claret-room,
+.dark .claret-room {
+  background-image:
+    radial-gradient(55% 50% at 10% 10%, rgba(183, 49, 84, 0.32), transparent 65%),
+    radial-gradient(45% 45% at 88% 12%, rgba(112, 24, 52, 0.38), transparent 65%),
+    radial-gradient(55% 55% at 68% 90%, rgba(92, 18, 42, 0.34), transparent 70%),
+    linear-gradient(155deg, #16080d 0%, #0d0508 55%, #070205 100%);
+}
+
+/* Outer frosted glass shell (backdrop-filter ONLY on shell, dock, and modals) */
+.claret-shell {
+  background: var(--shell);
+  border: 1px solid var(--shell-line);
+  box-shadow: var(--shadow-shell);
+  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+}
+
+.claret-dock {
+  background: linear-gradient(180deg, var(--dock-1) 0%, var(--dock-2) 52%, var(--dock-3) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 24px 48px -24px rgba(32, 5, 14, 0.72);
+  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+}
+
+/* Inner cards: NO backdrop-filter for smooth scrolling; translucent gradient + specular edge */
+.claret-card {
+  background: var(--card-bg);
+  border: 1px solid var(--edge-card);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: none;
+}
+
+.claret-card-brand {
+  background: linear-gradient(135deg, var(--brand-light) 0%, var(--brand) 48%, var(--brand-deep) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    0 26px 52px -28px rgba(104, 16, 43, 0.75);
+  color: #fff6f8;
+}
+
+.claret-card-dark {
+  background: linear-gradient(155deg, #3a1a23 0%, var(--fx-dark) 58%, #1b0a10 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 26px 52px -30px rgba(24, 5, 11, 0.8);
+  color: #fff6f8;
+}
+
+.claret-modal {
+  background: var(--card-solid);
+  border: 1px solid var(--edge-card);
+  box-shadow: 0 36px 80px -24px rgba(18, 4, 9, 0.65);
+  backdrop-filter: blur(24px) saturate(1.5);
+  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+}
+
+.font-serif-accent {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 400;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

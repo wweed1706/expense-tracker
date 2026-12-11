@@ -1,0 +1,183 @@
+import { Search, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { CATEGORIES } from '../data/mockData'
+import type { CategoryId, Transaction, TransactionType } from '../types/transaction'
+import { formatCurrency, formatShortDate } from '../utils/format'
+import { CategoryIcon } from './CategoryIcon'
+
+interface TransactionListProps {
+  transactions: Transaction[]
+  title?: string
+  accentWord?: string
+  filterType: 'all' | TransactionType
+  onFilterTypeChange: (type: 'all' | TransactionType) => void
+  selectedCategory: 'all' | CategoryId
+  onCategoryChange: (category: 'all' | CategoryId) => void
+  searchQuery: string
+  onSearchChange: (query: string) => void
+  onDeleteTransaction: (id: string) => void
+}
+
+const FILTER_TABS: { value: 'all' | TransactionType; label: string }[] = [
+  { value: 'all', label: 'Tất cả' },
+  { value: 'expense', label: 'Chi tiêu' },
+  { value: 'income', label: 'Thu nhập' },
+]
+
+export function TransactionList({
+  transactions,
+  title = 'Giao dịch',
+  accentWord = 'gần đây',
+  filterType,
+  onFilterTypeChange,
+  selectedCategory,
+  onCategoryChange,
+  searchQuery,
+  onSearchChange,
+  onDeleteTransaction,
+}: TransactionListProps) {
+  return (
+    <section className="claret-card rounded-[30px] p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-[20px] font-normal tracking-[-0.4px] text-[var(--ink)]">
+            {title}{' '}
+            <em className="font-serif-accent text-[1.08em] text-[var(--brand)]">
+              {accentWord}
+            </em>
+          </h2>
+          <p className="mt-0.5 text-xs text-[var(--muted)]">
+            Hiển thị {transactions.length} giao dịch
+          </p>
+        </div>
+
+        <div className="inline-flex rounded-full border border-[var(--line)] bg-[var(--soft)] p-1">
+          {FILTER_TABS.map((tab) => {
+            const active = filterType === tab.value
+            return (
+              <button
+                key={tab.value}
+                type="button"
+                onClick={() => onFilterTypeChange(tab.value)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                  active
+                    ? 'bg-[var(--solid)] text-[var(--on-solid)] shadow-xs'
+                    : 'text-[var(--muted)] hover:text-[var(--ink)]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => onSearchChange(e.target.value)}
+            placeholder="Tìm theo tiêu đề hoặc ghi chú..."
+            className="h-10 w-full rounded-full border border-[var(--line)] bg-[var(--soft)] pl-10 pr-4 text-sm text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--brand)] focus:bg-[var(--soft-3)] focus:outline-none"
+          />
+        </div>
+
+        <div className="relative sm:w-52">
+          <SlidersHorizontal className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
+          <select
+            value={selectedCategory}
+            onChange={(e) =>
+              onCategoryChange(e.target.value as 'all' | CategoryId)
+            }
+            aria-label="Lọc theo danh mục"
+            className="h-10 w-full appearance-none rounded-full border border-[var(--line)] bg-[var(--soft)] pl-10 pr-8 text-sm text-[var(--ink)] focus:border-[var(--brand)] focus:bg-[var(--soft-3)] focus:outline-none"
+          >
+            <option value="all" className="bg-[var(--card-solid)] text-[var(--ink)]">
+              Tất cả danh mục
+            </option>
+            {Object.values(CATEGORIES).map((cat) => (
+              <option
+                key={cat.id}
+                value={cat.id}
+                className="bg-[var(--card-solid)] text-[var(--ink)]"
+              >
+                {cat.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {transactions.length === 0 ? (
+        <div className="px-6 py-14 text-center">
+          <p className="text-sm font-medium text-[var(--ink)]">
+            Không tìm thấy giao dịch nào
+          </p>
+          <p className="mt-1 text-xs text-[var(--muted)]">
+            Thử đổi bộ lọc hoặc bấm &ldquo;Thêm giao dịch&rdquo; để tạo mới.
+          </p>
+        </div>
+      ) : (
+        <ul className="mt-4 space-y-1.5">
+          {transactions.map((tx) => {
+            const meta = CATEGORIES[tx.category]
+            const isIncome = tx.type === 'income'
+
+            return (
+              <li
+                key={tx.id}
+                className="group flex items-center justify-between gap-4 rounded-[20px] px-3.5 py-3 transition hover:bg-[var(--soft-2)]"
+              >
+                <div className="flex min-w-0 items-center gap-3.5">
+                  <div
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${meta.bgClass} ${meta.textClass}`}
+                  >
+                    <CategoryIcon category={tx.category} className="h-[18px] w-[18px]" />
+                  </div>
+
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-[var(--ink)]">
+                      {tx.title}
+                    </p>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
+                      <span className="rounded-full bg-[var(--soft)] px-2 py-0.5 font-medium text-[var(--ink-2)]">
+                        {meta.label}
+                      </span>
+                      <span className="tabular-nums">{formatShortDate(tx.date)}</span>
+                      {tx.note && (
+                        <span className="hidden truncate text-[var(--faint)] sm:inline">
+                          • {tx.note}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-2.5">
+                  <span
+                    className={`text-sm font-semibold tabular-nums sm:text-[15px] ${
+                      isIncome ? 'text-[var(--green)]' : 'text-[var(--ink)]'
+                    }`}
+                  >
+                    {isIncome ? '+' : '-'}
+                    {formatCurrency(tx.amount)}
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => onDeleteTransaction(tx.id)}
+                    aria-label={`Xóa ${tx.title}`}
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted)] opacity-100 transition hover:bg-[var(--red-bg)] hover:text-[var(--red)] sm:opacity-0 sm:group-hover:opacity-100"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
+  )
+}
