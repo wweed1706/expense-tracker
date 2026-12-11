@@ -3,6 +3,7 @@ import type {
   CategoryMeta,
   IconName,
   RecurringItem,
+  SavingsGoal,
   Transaction,
 } from '../types/transaction'
 
@@ -164,6 +165,32 @@ export const DEFAULT_RECURRING_ITEMS: RecurringItem[] = [
     category: 'health',
     dayOfMonth: 5,
     active: false,
+  },
+]
+
+export const DEFAULT_SAVINGS_GOALS: SavingsGoal[] = [
+  {
+    id: 'goal-emergency',
+    title: 'Quỹ dự phòng 6 tháng',
+    targetAmount: 60_000_000,
+    savedAmount: 38_500_000,
+    color: '#a32048',
+    deadline: '2027-06-30',
+  },
+  {
+    id: 'goal-travel',
+    title: 'Du lịch Đà Lạt',
+    targetAmount: 10_000_000,
+    savedAmount: 7_200_000,
+    color: '#10997a',
+    deadline: '2027-02-15',
+  },
+  {
+    id: 'goal-laptop',
+    title: 'Nâng cấp góc làm việc',
+    targetAmount: 25_000_000,
+    savedAmount: 11_000_000,
+    color: '#7047cf',
   },
 ]
 

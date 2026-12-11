@@ -48,6 +48,17 @@ export interface RecurringItem {
   active: boolean
 }
 
+export interface SavingsGoal {
+  id: string
+  title: string
+  targetAmount: number
+  savedAmount: number
+  color: string
+  deadline?: string // YYYY-MM-DD
+}
+
+export type AnalyticsPeriod = 'month' | 'quarter' | 'year'
+
 export interface AppBackupData {
   version: 1
   exportedAt: string
@@ -56,4 +67,5 @@ export interface AppBackupData {
   categoryBudgets: Record<string, number>
   categories: CategoryMeta[]
   recurringItems: RecurringItem[]
+  savingsGoals?: SavingsGoal[]
 }

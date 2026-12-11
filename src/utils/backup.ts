@@ -102,6 +102,9 @@ export function parseBackupJson(rawText: string): AppBackupData | null {
       recurringItems: Array.isArray(parsed.recurringItems)
         ? parsed.recurringItems
         : [],
+      savingsGoals: Array.isArray(parsed.savingsGoals)
+        ? parsed.savingsGoals
+        : undefined,
     }
   } catch {
     return null

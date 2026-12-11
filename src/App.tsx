@@ -1,13 +1,14 @@
 import { RotateCcw, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AddTransactionModal } from './components/AddTransactionModal'
+import { AnalyticsView } from './components/AnalyticsView'
 import { BudgetGrid } from './components/BudgetGrid'
 import { CashflowChart } from './components/CashflowChart'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
 import { SettingsView } from './components/SettingsView'
 import { Sidebar, type DashboardTab } from './components/Sidebar'
 import { SpendingDonutCard } from './components/SpendingDonutCard'
-import { SummaryCards } from './components/SummaryCards'
+import { SummaryCards, type PeriodComparison } from './components/SummaryCards'
 import { Topbar } from './components/Topbar'
 import { TransactionList } from './components/TransactionList'
 import {
@@ -17,6 +18,7 @@ import {
   DEFAULT_CATEGORY_BUDGETS,
   DEFAULT_MONTHLY_BUDGET,
   DEFAULT_RECURRING_ITEMS,
+  DEFAULT_SAVINGS_GOALS,
   type MonthlyCashflowPoint,
 } from './data/mockData'
 import { useLocalStorage } from './hooks/useLocalStorage'
@@ -25,6 +27,7 @@ import type {
   CategoryId,
   CategoryMeta,
   RecurringItem,
+  SavingsGoal,
   Transaction,
   TransactionType,
 } from './types/transaction'
@@ -36,6 +39,11 @@ import {
 
 function getMonthKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+}
+
+function calcPctDelta(current: number, previous: number): number | null {
+  if (previous === 0) return null
+  return Math.round(((current - previous) / Math.abs(previous)) * 100)
 }
 
 interface ToastState {
@@ -67,6 +75,10 @@ function App() {
     'expense-tracker-recurring-v1',
     DEFAULT_RECURRING_ITEMS,
   )
+  const [savingsGoals, setSavingsGoals] = useLocalStorage<SavingsGoal[]>(
+    'expense-tracker-savings-goals-v1',
+    DEFAULT_SAVINGS_GOALS,
+  )
 
   const [selectedDate, setSelectedDate] = useState(() => {
     const now = new Date()
@@ -97,6 +109,9 @@ function App() {
 
   const categoryMap = useMemo(() => buildCategoryMap(categories), [categories])
   const monthKey = getMonthKey(selectedDate)
+  const prevMonthKey = getMonthKey(
+    new Date(selectedDate.getFullYear(), selectedDate.getMonth() - 1, 1),
+  )
   const monthLabel = `Tháng ${selectedDate.getMonth() + 1}, ${selectedDate.getFullYear()}`
 
   const handlePrevMonth = () => {
@@ -145,14 +160,46 @@ function App() {
       }
     }
 
+    const savingsRate =
+      totalIncome > 0
+        ? Math.max(0, Math.round(((totalIncome - totalExpense) / totalIncome) * 100))
+        : 0
+
     return {
       balance: totalIncome - totalExpense,
       totalIncome,
       totalExpense,
       incomeCount,
       expenseCount,
+      savingsRate,
     }
   }, [monthlyTransactions])
+
+  const momComparison = useMemo<PeriodComparison>(() => {
+    let prevIncome = 0
+    let prevExpense = 0
+
+    for (const tx of transactions) {
+      if (!tx.date.startsWith(prevMonthKey)) continue
+      if (tx.type === 'income') prevIncome += tx.amount
+      else prevExpense += tx.amount
+    }
+
+    const prevBalance = prevIncome - prevExpense
+    const prevSavingsRate =
+      prevIncome > 0
+        ? Math.max(0, Math.round(((prevIncome - prevExpense) / prevIncome) * 100))
+        : 0
+
+    return {
+      balanceDeltaPct: calcPctDelta(summary.balance, prevBalance),
+      incomeDeltaPct: calcPctDelta(summary.totalIncome, prevIncome),
+      expenseDeltaPct: calcPctDelta(summary.totalExpense, prevExpense),
+      savingsRateDeltaPts:
+        prevIncome > 0 ? summary.savingsRate - prevSavingsRate : null,
+      label: 'vs tháng trước',
+    }
+  }, [transactions, prevMonthKey, summary])
 
   const cashflowData = useMemo<MonthlyCashflowPoint[]>(() => {
     const points: MonthlyCashflowPoint[] = []
@@ -260,7 +307,6 @@ function App() {
     const target = categories.find((c) => c.id === id)
     if (!target?.isCustom) return
     setCategories((prev) => prev.filter((c) => c.id !== id))
-    // Reassign transactions using deleted category to 'other'
     setTransactions((prev) =>
       prev.map((tx) => (tx.category === id ? { ...tx, category: 'other' } : tx)),
     )
@@ -328,6 +374,38 @@ function App() {
     })
   }
 
+  // Phase 2: Savings Goals
+  const handleAddGoal = (goal: Omit<SavingsGoal, 'id'>) => {
+    const created: SavingsGoal = {
+      ...goal,
+      id: `goal-${Date.now()}`,
+    }
+    setSavingsGoals((prev) => [created, ...prev])
+    showToast({ message: `Đã tạo mục tiêu "${created.title}"` })
+  }
+
+  const handleContributeGoal = (id: string, amount: number) => {
+    setSavingsGoals((prev) =>
+      prev.map((goal) =>
+        goal.id === id
+          ? { ...goal, savedAmount: goal.savedAmount + amount }
+          : goal,
+      ),
+    )
+    const target = savingsGoals.find((g) => g.id === id)
+    if (target) {
+      showToast({ message: `Đã nạp thêm vào "${target.title}"` })
+    }
+  }
+
+  const handleDeleteGoal = (id: string) => {
+    const target = savingsGoals.find((g) => g.id === id)
+    setSavingsGoals((prev) => prev.filter((g) => g.id !== id))
+    if (target) {
+      showToast({ message: `Đã xóa mục tiêu "${target.title}"` })
+    }
+  }
+
   // Phase 1: Backup & Data Management
   const handleExportCsv = () => {
     exportTransactionsToCsv(transactions, categoryMap)
@@ -341,6 +419,7 @@ function App() {
       categoryBudgets,
       categories,
       recurringItems,
+      savingsGoals,
     })
     showToast({ message: 'Đã tải xuống file sao lưu JSON' })
   }
@@ -362,6 +441,9 @@ function App() {
     if (parsed.recurringItems.length > 0) {
       setRecurringItems(parsed.recurringItems)
     }
+    if (parsed.savingsGoals) {
+      setSavingsGoals(parsed.savingsGoals)
+    }
     showToast({
       message: `Đã khôi phục ${parsed.transactions.length} giao dịch từ bản sao lưu`,
     })
@@ -373,6 +455,7 @@ function App() {
     setCategoryBudgets(DEFAULT_CATEGORY_BUDGETS)
     setCategories(DEFAULT_CATEGORIES)
     setRecurringItems(DEFAULT_RECURRING_ITEMS)
+    setSavingsGoals(DEFAULT_SAVINGS_GOALS)
     showToast({ message: 'Đã khôi phục toàn bộ dữ liệu mẫu ban đầu' })
   }
 
@@ -415,6 +498,7 @@ function App() {
                   totalExpense={summary.totalExpense}
                   incomeCount={summary.incomeCount}
                   expenseCount={summary.expenseCount}
+                  comparison={momComparison}
                 />
 
                 <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
@@ -502,27 +586,15 @@ function App() {
             )}
 
             {activeTab === 'analytics' && (
-              <div className="space-y-4">
-                <SummaryCards
-                  balance={summary.balance}
-                  totalIncome={summary.totalIncome}
-                  totalExpense={summary.totalExpense}
-                  incomeCount={summary.incomeCount}
-                  expenseCount={summary.expenseCount}
-                />
-                <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-                  <div className="xl:col-span-8">
-                    <CashflowChart data={cashflowData} />
-                  </div>
-                  <div className="xl:col-span-4">
-                    <SpendingDonutCard
-                      transactions={monthlyTransactions}
-                      categoryMap={categoryMap}
-                      totalExpense={summary.totalExpense}
-                    />
-                  </div>
-                </div>
-              </div>
+              <AnalyticsView
+                transactions={transactions}
+                selectedDate={selectedDate}
+                categoryMap={categoryMap}
+                savingsGoals={savingsGoals}
+                onAddGoal={handleAddGoal}
+                onContributeGoal={handleContributeGoal}
+                onDeleteGoal={handleDeleteGoal}
+              />
             )}
 
             {activeTab === 'settings' && (
