@@ -24,7 +24,10 @@ import type {
 } from '../types/transaction'
 import { formatCurrency } from '../utils/format'
 import { CategoryIcon } from './CategoryIcon'
+import { CloudSyncCard } from './CloudSyncCard'
 import { CurrencyInput } from './CurrencyInput'
+import type { User } from '@supabase/supabase-js'
+import type { SyncStatus } from '../hooks/useCloudSync'
 
 interface SettingsViewProps {
   monthLabel: string
@@ -43,6 +46,23 @@ interface SettingsViewProps {
   onImportJson: (rawText: string) => void
   onResetSampleData: () => void
   onClearAllData: () => void
+  cloudSync: {
+    isConfigured: boolean
+    user: User | null
+    status: SyncStatus
+    lastSyncedAt: string | null
+    errorMessage: string | null
+    signIn: (email: string, password: string) => Promise<void>
+    signUp: (email: string, password: string) => Promise<void>
+    signOut: () => Promise<void>
+    pushToCloud: () => Promise<void>
+    pullFromCloud: () => Promise<void>
+  }
+  pwa: {
+    canInstall: boolean
+    isInstalled: boolean
+    onInstall: () => void
+  }
 }
 
 export function SettingsView({
@@ -62,6 +82,8 @@ export function SettingsView({
   onImportJson,
   onResetSampleData,
   onClearAllData,
+  cloudSync,
+  pwa,
 }: SettingsViewProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const [confirmClear, setConfirmClear] = useState(false)
@@ -137,6 +159,22 @@ export function SettingsView({
 
   return (
     <div className="space-y-4">
+      <CloudSyncCard
+        isConfigured={cloudSync.isConfigured}
+        user={cloudSync.user}
+        status={cloudSync.status}
+        lastSyncedAt={cloudSync.lastSyncedAt}
+        errorMessage={cloudSync.errorMessage}
+        canInstallPwa={pwa.canInstall}
+        isPwaInstalled={pwa.isInstalled}
+        onInstallPwa={pwa.onInstall}
+        onSignIn={cloudSync.signIn}
+        onSignUp={cloudSync.signUp}
+        onSignOut={cloudSync.signOut}
+        onPushToCloud={cloudSync.pushToCloud}
+        onPullFromCloud={cloudSync.pullFromCloud}
+      />
+
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
         {/* Recurring Transactions Card */}
         <section className="claret-card rounded-[26px] p-4 sm:p-5 xl:col-span-7">

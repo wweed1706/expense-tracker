@@ -78,6 +78,16 @@ src/
     └── __tests__/                # Vitest unit test suites
 ```
 
+## Cloud Sync (Optional — Supabase) & PWA
+
+ExpenseFlow works 100% offline out-of-the-box via `localStorage` and includes a **Progressive Web App (PWA)** manifest + service worker so you can install it directly to your phone or desktop home screen.
+
+To enable optional multi-device **Cloud Sync** with Supabase (Auth + PostgreSQL + Row Level Security):
+
+1. Create a free project at [supabase.com](https://supabase.com) and run [`supabase/schema.sql`](./supabase/schema.sql) in the SQL Editor.
+2. Copy `.env.example` to `.env` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
+3. Restart the dev server and sign in under **Cài đặt & Dữ liệu → Cloud Sync & PWA**.
+
 ## Deployment
 
 Ready for 1-click deployment on **Vercel** (`vercel.json` included) or **Netlify** (`npm run build`, publish directory `dist`).

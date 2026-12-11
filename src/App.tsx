@@ -21,7 +21,9 @@ import {
   DEFAULT_SAVINGS_GOALS,
   type MonthlyCashflowPoint,
 } from './data/mockData'
+import { useCloudSync } from './hooks/useCloudSync'
 import { useLocalStorage } from './hooks/useLocalStorage'
+import { usePwaInstall } from './hooks/usePwaInstall'
 import { useTheme } from './hooks/useTheme'
 import type {
   CategoryId,
@@ -454,6 +456,36 @@ function App() {
     showToast({ message: 'Đã xóa toàn bộ giao dịch — sẵn sàng bắt đầu dùng thật!' })
   }
 
+  const cloudSync = useCloudSync({
+    getSnapshot: () => ({
+      transactions,
+      monthlyBudget,
+      categoryBudgets,
+      categories,
+      recurringItems,
+      savingsGoals,
+    }),
+    onRestore: (data) => {
+      setTransactions(data.transactions)
+      setMonthlyBudget(data.monthlyBudget)
+      if (Object.keys(data.categoryBudgets).length > 0) {
+        setCategoryBudgets(data.categoryBudgets)
+      }
+      if (data.categories.length > 0) {
+        setCategories(data.categories)
+      }
+      if (data.recurringItems.length > 0) {
+        setRecurringItems(data.recurringItems)
+      }
+      if (data.savingsGoals) {
+        setSavingsGoals(data.savingsGoals)
+      }
+    },
+    onNotify: (message) => showToast({ message }),
+  })
+
+  const pwa = usePwaInstall()
+
   return (
     <div className="claret-room flex min-h-screen items-start justify-center p-2.5 sm:p-4 lg:items-center lg:px-8 lg:py-4">
       <div className="claret-shell mx-auto grid w-full max-w-[1780px] grid-cols-1 gap-4 rounded-[28px] p-3.5 sm:rounded-[34px] sm:p-5 lg:min-h-[calc(100dvh-2.25rem)] lg:grid-cols-[62px_minmax(0,1fr)] lg:gap-5">
@@ -605,6 +637,14 @@ function App() {
                 onImportJson={handleImportJson}
                 onResetSampleData={handleResetSampleData}
                 onClearAllData={handleClearAllData}
+                cloudSync={cloudSync}
+                pwa={{
+                  canInstall: pwa.canInstall,
+                  isInstalled: pwa.isInstalled,
+                  onInstall: () => {
+                    void pwa.promptInstall()
+                  },
+                }}
               />
             )}
           </main>
