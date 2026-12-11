@@ -31,9 +31,9 @@ export function SpendingDonutCard({
   let cumulativeFraction = 0
 
   return (
-    <section className="claret-card rounded-[30px] p-6">
+    <section className="claret-card rounded-[26px] p-4 sm:p-5">
       <div>
-        <h2 className="text-[20px] font-normal tracking-[-0.4px] text-[var(--ink)]">
+        <h2 className="text-[18px] font-medium tracking-[-0.3px] text-[var(--ink)]">
           Phân bổ{' '}
           <em className="font-serif-accent text-[1.08em] text-[var(--brand)]">
             chi tiêu
@@ -50,7 +50,8 @@ export function SpendingDonutCard({
         </div>
       ) : (
         <>
-          <div className="relative mx-auto my-5 flex h-40 w-40 items-center justify-center">
+          <div className="mt-3 flex flex-col items-center gap-4 sm:flex-row sm:items-center">
+            <div className="relative flex h-32 w-32 shrink-0 items-center justify-center">
             <svg viewBox="0 0 148 148" className="h-full w-full -rotate-90">
               <circle
                 cx="74"
@@ -78,6 +79,7 @@ export function SpendingDonutCard({
                     strokeDasharray={`${dashLength} ${circumference}`}
                     strokeDashoffset={dashOffset}
                     strokeLinecap="butt"
+                    className="transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
                   />
                 )
               })}
@@ -92,32 +94,33 @@ export function SpendingDonutCard({
             </div>
           </div>
 
-          <ul className="space-y-2.5">
-            {items.slice(0, 5).map(({ meta, amount, percent }) => (
-              <li
-                key={meta.id}
-                className="flex items-center justify-between rounded-[14px] px-2 py-1 text-xs transition hover:bg-[var(--soft)]"
-              >
-                <div className="flex min-w-0 items-center gap-2">
-                  <span
-                    className="h-2.5 w-2.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: meta.color }}
-                  />
-                  <span className="truncate font-medium text-[var(--ink-2)]">
-                    {meta.label}
-                  </span>
-                </div>
-                <div className="flex shrink-0 items-center gap-2 tabular-nums">
-                  <span className="font-semibold text-[var(--ink)]">
-                    {formatCurrency(amount)}
-                  </span>
-                  <span className="w-8 text-right text-[var(--muted)]">
-                    {percent}%
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ul>
+            <ul className="w-full flex-1 space-y-1.5">
+              {items.slice(0, 5).map(({ meta, amount, percent }) => (
+                <li
+                  key={meta.id}
+                  className="flex items-center justify-between rounded-[12px] px-2 py-1 text-xs transition hover:bg-[var(--soft)]"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: meta.color }}
+                    />
+                    <span className="truncate font-medium text-[var(--ink-2)]">
+                      {meta.label}
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2 tabular-nums">
+                    <span className="font-semibold text-[var(--ink)]">
+                      {formatCurrency(amount)}
+                    </span>
+                    <span className="w-8 text-right text-[var(--muted)]">
+                      {percent}%
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
         </>
       )}
     </section>

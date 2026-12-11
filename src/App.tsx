@@ -209,8 +209,8 @@ function App() {
   }
 
   return (
-    <div className="claret-room min-h-screen px-3 py-4 sm:px-6 sm:py-6">
-      <div className="claret-shell mx-auto grid max-w-[1440px] grid-cols-1 gap-6 rounded-[32px] p-4 sm:rounded-[40px] sm:p-6 lg:grid-cols-[68px_minmax(0,1fr)] lg:gap-7">
+    <div className="claret-room min-h-screen p-2 sm:p-3 lg:p-4">
+      <div className="claret-shell mx-auto grid min-h-[calc(100dvh-2rem)] w-full grid-cols-1 gap-4 rounded-[28px] p-3.5 sm:rounded-[34px] sm:p-5 lg:grid-cols-[62px_minmax(0,1fr)] lg:gap-5">
         <Sidebar
           activeTab={activeTab}
           onSelectTab={setActiveTab}
@@ -221,7 +221,7 @@ function App() {
           onCloseMobile={() => setIsMobileMenuOpen(false)}
         />
 
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0 space-y-4">
           <Topbar
             activeTab={activeTab}
             monthLabel={monthLabel}
@@ -233,7 +233,7 @@ function App() {
             onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
           />
 
-          <main className="space-y-6">
+          <main key={activeTab} className="claret-view-enter space-y-4">
             {activeTab === 'overview' && (
               <>
                 <SummaryCards
@@ -244,7 +244,7 @@ function App() {
                   expenseCount={summary.expenseCount}
                 />
 
-                <div className="grid grid-cols-1 gap-[18px] xl:grid-cols-12">
+                <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
                   <div className="xl:col-span-8">
                     <CashflowChart data={cashflowData} />
                   </div>
@@ -256,9 +256,10 @@ function App() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-[18px] xl:grid-cols-12">
+                <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
                   <div className="xl:col-span-8">
                     <TransactionList
+                      compact
                       transactions={filteredTransactions}
                       filterType={filterType}
                       onFilterTypeChange={setFilterType}
@@ -272,6 +273,7 @@ function App() {
                   </div>
                   <div className="xl:col-span-4">
                     <CategoryBreakdown
+                      showTopCategories={false}
                       transactions={monthlyTransactions}
                       totalExpense={summary.totalExpense}
                       monthlyBudget={monthlyBudget}
@@ -327,7 +329,7 @@ function App() {
                   incomeCount={summary.incomeCount}
                   expenseCount={summary.expenseCount}
                 />
-                <div className="grid grid-cols-1 gap-[18px] xl:grid-cols-12">
+                <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
                   <div className="xl:col-span-8">
                     <CashflowChart data={cashflowData} />
                   </div>
@@ -358,7 +360,7 @@ function App() {
       {deletedUndo && (
         <div
           role="status"
-          className="claret-modal fixed right-5 bottom-5 z-50 flex items-center gap-3 rounded-full py-2.5 pl-4 pr-3 text-sm text-[var(--ink)]"
+          className="claret-modal claret-toast-enter fixed right-5 bottom-5 z-50 flex items-center gap-3 rounded-full py-2.5 pl-4 pr-3 text-sm text-[var(--ink)]"
         >
           <span className="max-w-52 truncate text-xs font-medium">
             Đã xóa &ldquo;{deletedUndo.title}&rdquo;

@@ -8,6 +8,7 @@ interface TransactionListProps {
   transactions: Transaction[]
   title?: string
   accentWord?: string
+  compact?: boolean
   filterType: 'all' | TransactionType
   onFilterTypeChange: (type: 'all' | TransactionType) => void
   selectedCategory: 'all' | CategoryId
@@ -28,6 +29,7 @@ export function TransactionList({
   transactions,
   title = 'Giao dịch',
   accentWord = 'gần đây',
+  compact = false,
   filterType,
   onFilterTypeChange,
   selectedCategory,
@@ -38,10 +40,10 @@ export function TransactionList({
   onDeleteTransaction,
 }: TransactionListProps) {
   return (
-    <section className="claret-card rounded-[30px] p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section className="claret-card rounded-[26px] p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div>
-          <h2 className="text-[20px] font-medium tracking-[-0.4px] text-[var(--ink)]">
+          <h2 className="text-[18px] font-medium tracking-[-0.3px] text-[var(--ink)]">
             {title}{' '}
             <em className="font-serif-accent text-[1.12em] text-[var(--brand)]">
               {accentWord}
@@ -73,7 +75,7 @@ export function TransactionList({
         </div>
       </div>
 
-      <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
           <input
@@ -81,11 +83,11 @@ export function TransactionList({
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Tìm theo tiêu đề hoặc ghi chú..."
-            className="h-10 w-full rounded-full border border-[var(--line)] bg-[var(--soft)] pl-10 pr-4 text-sm text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--brand)] focus:bg-[var(--soft-3)] focus:outline-none"
+            className="h-9 w-full rounded-full border border-[var(--line)] bg-[var(--soft)] pl-10 pr-4 text-xs text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--brand)] focus:bg-[var(--soft-3)] focus:outline-none sm:text-sm"
           />
         </div>
 
-        <div className="relative sm:w-52">
+        <div className="relative sm:w-48">
           <SlidersHorizontal className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
           <select
             value={selectedCategory}
@@ -93,7 +95,7 @@ export function TransactionList({
               onCategoryChange(e.target.value as 'all' | CategoryId)
             }
             aria-label="Lọc theo danh mục"
-            className="h-10 w-full appearance-none rounded-full border border-[var(--line)] bg-[var(--soft)] pl-10 pr-8 text-sm text-[var(--ink)] focus:border-[var(--brand)] focus:bg-[var(--soft-3)] focus:outline-none"
+            className="h-9 w-full appearance-none rounded-full border border-[var(--line)] bg-[var(--soft)] pl-10 pr-8 text-xs text-[var(--ink)] focus:border-[var(--brand)] focus:bg-[var(--soft-3)] focus:outline-none sm:text-sm"
           >
             <option value="all" className="bg-[var(--card-solid)] text-[var(--ink)]">
               Tất cả danh mục
@@ -121,7 +123,11 @@ export function TransactionList({
           </p>
         </div>
       ) : (
-        <ul className="mt-4 space-y-1.5">
+        <ul
+          className={`mt-3 space-y-1 ${
+            compact ? 'max-h-[210px] overflow-y-auto pr-1' : ''
+          }`}
+        >
           {transactions.map((tx) => {
             const meta = CATEGORIES[tx.category]
             const isIncome = tx.type === 'income'
@@ -129,13 +135,13 @@ export function TransactionList({
             return (
               <li
                 key={tx.id}
-                className="group flex items-center justify-between gap-4 rounded-[20px] px-3.5 py-3 transition hover:bg-[var(--soft-2)]"
+                className="group flex items-center justify-between gap-3 rounded-[16px] px-3 py-2 transition hover:bg-[var(--soft-2)]"
               >
-                <div className="flex min-w-0 items-center gap-3.5">
+                <div className="flex min-w-0 items-center gap-3">
                   <div
-                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${meta.bgClass} ${meta.textClass}`}
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${meta.bgClass} ${meta.textClass}`}
                   >
-                    <CategoryIcon category={tx.category} className="h-[18px] w-[18px]" />
+                    <CategoryIcon category={tx.category} className="h-4 w-4" />
                   </div>
 
                   <div className="min-w-0">

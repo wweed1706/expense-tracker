@@ -80,12 +80,15 @@ export function AddTransactionModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+      className="claret-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="transaction-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
     >
-      <div className="claret-modal w-full max-w-md rounded-[30px] p-6">
+      <div className="claret-modal claret-modal-enter w-full max-w-md rounded-[30px] p-6">
         <div className="flex items-center justify-between">
           <h2
             id="transaction-modal-title"

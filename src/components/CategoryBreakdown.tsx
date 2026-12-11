@@ -8,6 +8,7 @@ interface CategoryBreakdownProps {
   transactions: Transaction[]
   totalExpense: number
   monthlyBudget: number
+  showTopCategories?: boolean
   onUpdateMonthlyBudget: (nextLimit: number) => void
 }
 
@@ -15,6 +16,7 @@ export function CategoryBreakdown({
   transactions,
   totalExpense,
   monthlyBudget,
+  showTopCategories = true,
   onUpdateMonthlyBudget,
 }: CategoryBreakdownProps) {
   const [isEditingBudget, setIsEditingBudget] = useState(false)
@@ -55,10 +57,10 @@ export function CategoryBreakdown({
   }
 
   return (
-    <aside className="space-y-[18px]">
-      <div className="claret-card rounded-[30px] p-6">
+    <aside className="space-y-4">
+      <div className="claret-card rounded-[26px] p-4 sm:p-5">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-[20px] font-medium tracking-[-0.4px] text-[var(--ink)]">
+          <h2 className="text-[18px] font-medium tracking-[-0.3px] text-[var(--ink)]">
             Ngân sách{' '}
             <em className="font-serif-accent text-[1.12em] text-[var(--brand)]">
               tháng
@@ -122,7 +124,7 @@ export function CategoryBreakdown({
 
         <div className="mt-5 h-3 w-full overflow-hidden rounded-full bg-[var(--line)]">
           <div
-            className={`h-full rounded-full transition-all duration-300 ${
+            className={`h-full rounded-full transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               isOverBudget
                 ? 'bg-[var(--red)]'
                 : budgetPercent >= 80
@@ -158,55 +160,57 @@ export function CategoryBreakdown({
         </p>
       </div>
 
-      <div className="claret-card rounded-[30px] p-6">
-        <h2 className="text-[20px] font-medium tracking-[-0.4px] text-[var(--ink)]">
-          Top{' '}
-          <em className="font-serif-accent text-[1.12em] text-[var(--brand)]">
-            danh mục
-          </em>
-        </h2>
-        <p className="mt-0.5 text-xs text-[var(--muted)]">
-          Chi tiết các khoản chi lớn nhất
-        </p>
-
-        {sortedCategories.length === 0 ? (
-          <p className="mt-6 text-center text-xs text-[var(--muted)]">
-            Chưa có dữ liệu chi tiêu.
+      {showTopCategories && (
+        <div className="claret-card rounded-[26px] p-4 sm:p-5">
+          <h2 className="text-[18px] font-medium tracking-[-0.3px] text-[var(--ink)]">
+            Top{' '}
+            <em className="font-serif-accent text-[1.12em] text-[var(--brand)]">
+              danh mục
+            </em>
+          </h2>
+          <p className="mt-0.5 text-xs text-[var(--muted)]">
+            Chi tiết các khoản chi lớn nhất
           </p>
-        ) : (
-          <div className="mt-5 space-y-4">
-            {sortedCategories.map(({ meta, amount, percent }) => (
-              <div key={meta.id}>
-                <div className="flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="h-2.5 w-2.5 rounded-full"
-                      style={{ backgroundColor: meta.color }}
+
+          {sortedCategories.length === 0 ? (
+            <p className="mt-5 text-center text-xs text-[var(--muted)]">
+              Chưa có dữ liệu chi tiêu.
+            </p>
+          ) : (
+            <div className="mt-4 space-y-3">
+              {sortedCategories.map(({ meta, amount, percent }) => (
+                <div key={meta.id}>
+                  <div className="flex items-center justify-between text-xs">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="h-2.5 w-2.5 rounded-full"
+                        style={{ backgroundColor: meta.color }}
+                      />
+                      <span className="font-medium text-[var(--ink-2)]">
+                        {meta.label}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 tabular-nums">
+                      <span className="font-semibold text-[var(--ink)]">
+                        {formatCurrency(amount)}
+                      </span>
+                      <span className="w-8 text-right text-[var(--muted)]">
+                        {percent}%
+                      </span>
+                    </div>
+                  </div>
+                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--line)]">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${meta.barClass}`}
+                      style={{ width: `${percent}%` }}
                     />
-                    <span className="font-medium text-[var(--ink-2)]">
-                      {meta.label}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 tabular-nums">
-                    <span className="font-semibold text-[var(--ink)]">
-                      {formatCurrency(amount)}
-                    </span>
-                    <span className="w-8 text-right text-[var(--muted)]">
-                      {percent}%
-                    </span>
                   </div>
                 </div>
-                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--line)]">
-                  <div
-                    className={`h-full rounded-full ${meta.barClass}`}
-                    style={{ width: `${percent}%` }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </aside>
   )
 }

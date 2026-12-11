@@ -50,23 +50,23 @@ export function Sidebar({
 
   return (
     <>
-      {/* Desktop Sticky Floating Icon Dock (68px, 34px radius) */}
+      {/* Desktop Sticky Floating Icon Dock (62px, 31px radius) */}
       <aside
         aria-label="Điều hướng chính"
-        className="claret-dock sticky top-5 hidden h-[calc(100dvh-40px)] min-h-[540px] w-[68px] shrink-0 flex-col items-center justify-between rounded-[34px] px-2.5 py-4 text-[var(--on-dock)] lg:flex"
+        className="claret-dock sticky top-4 hidden h-[calc(100dvh-2rem)] w-[62px] shrink-0 flex-col items-center justify-between rounded-[31px] px-2 py-4 text-[var(--on-dock)] lg:flex"
       >
-        <div className="flex flex-col items-center gap-5">
+        <div className="flex flex-col items-center gap-4">
           <button
             type="button"
             onClick={() => handleNavClick('overview')}
             title="ExpenseFlow · Tổng quan"
             aria-label="ExpenseFlow"
-            className="flex h-[46px] w-[46px] items-center justify-center rounded-full bg-[var(--brand)] text-white shadow-md shadow-black/30 transition hover:scale-105"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--brand)] text-white shadow-md shadow-black/30 transition hover:scale-105"
           >
-            <Wallet className="h-5 w-5" />
+            <Wallet className="h-[18px] w-[18px]" />
           </button>
 
-          <nav className="flex flex-col items-center gap-2.5">
+          <nav className="flex flex-col items-center gap-2">
             {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
               const active = activeTab === id
               return (
@@ -77,14 +77,14 @@ export function Sidebar({
                   title={label}
                   aria-label={label}
                   aria-current={active ? 'page' : undefined}
-                  className={`group relative flex h-[46px] w-[46px] items-center justify-center rounded-full transition-all duration-200 ${
+                  className={`group relative flex h-11 w-11 items-center justify-center rounded-full transition-all duration-200 ${
                     active
-                      ? 'bg-[var(--dock-disc)] text-[var(--on-disc)] shadow-[0_0_24px_rgba(255,246,248,0.45)]'
+                      ? 'bg-[var(--dock-disc)] text-[var(--on-disc)] shadow-[0_0_20px_rgba(255,246,248,0.42)]'
                       : 'text-[var(--on-dock)]/75 hover:bg-white/12 hover:text-white'
                   }`}
                 >
-                  <Icon className="h-[19px] w-[19px]" />
-                  <span className="pointer-events-none absolute left-[58px] z-30 whitespace-nowrap rounded-full bg-[var(--fx-dark)] px-3 py-1 text-xs font-medium text-white opacity-0 shadow-lg transition group-hover:opacity-100">
+                  <Icon className="h-[18px] w-[18px]" />
+                  <span className="pointer-events-none absolute left-[54px] z-30 -translate-x-1 whitespace-nowrap rounded-full bg-[var(--fx-dark)] px-3 py-1 text-xs font-medium text-white opacity-0 shadow-lg transition-all duration-200 ease-out group-hover:translate-x-0 group-hover:opacity-100">
                     {label}
                   </span>
                 </button>
@@ -93,15 +93,15 @@ export function Sidebar({
           </nav>
         </div>
 
-        <div className="flex flex-col items-center gap-2.5 border-t border-white/15 pt-4">
+        <div className="flex flex-col items-center gap-2 border-t border-white/15 pt-3">
           <button
             type="button"
             onClick={onOpenAddModal}
             title="Thêm giao dịch mới"
             aria-label="Thêm giao dịch mới"
-            className="flex h-[46px] w-[46px] items-center justify-center rounded-full bg-white/12 text-white transition hover:bg-white/22"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-white/12 text-white transition hover:bg-white/22"
           >
-            <Plus className="h-[19px] w-[19px]" />
+            <Plus className="h-[18px] w-[18px]" />
           </button>
 
           <button
@@ -109,12 +109,12 @@ export function Sidebar({
             onClick={onToggleTheme}
             title={theme === 'dark' ? 'Chuyển sang Light mode' : 'Chuyển sang Dark mode'}
             aria-label={theme === 'dark' ? 'Chuyển sang Light mode' : 'Chuyển sang Dark mode'}
-            className="flex h-[46px] w-[46px] items-center justify-center rounded-full text-[var(--on-dock)]/80 transition hover:bg-white/12 hover:text-white"
+            className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--on-dock)]/80 transition hover:bg-white/12 hover:text-white"
           >
             {theme === 'dark' ? (
-              <Sun className="h-[19px] w-[19px]" />
+              <Sun className="h-[18px] w-[18px]" />
             ) : (
-              <Moon className="h-[19px] w-[19px]" />
+              <Moon className="h-[18px] w-[18px]" />
             )}
           </button>
         </div>

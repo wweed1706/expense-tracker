@@ -11,10 +11,10 @@ export function CashflowChart({ data }: CashflowChartProps) {
   const ticks = [ceiling, ceiling * 0.75, ceiling * 0.5, ceiling * 0.25, 0]
 
   return (
-    <section className="claret-card rounded-[30px] p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <section className="claret-card rounded-[26px] p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-[20px] font-medium tracking-[-0.4px] text-[var(--ink)]">
+          <h2 className="text-[18px] font-medium tracking-[-0.3px] text-[var(--ink)]">
             Dòng tiền{' '}
             <em className="font-serif-accent text-[1.12em] text-[var(--brand)]">
               6 tháng
@@ -38,14 +38,14 @@ export function CashflowChart({ data }: CashflowChartProps) {
       </div>
 
       <div className="mt-6 flex gap-3">
-        <div className="flex h-56 flex-col justify-between pb-7 text-right text-[11px] tabular-nums text-[var(--muted)]">
+        <div className="flex h-44 flex-col justify-between pb-6 text-right text-[11px] tabular-nums text-[var(--muted)]">
           {ticks.map((tick) => (
             <span key={tick}>{formatCompactCurrency(tick)}</span>
           ))}
         </div>
 
         <div className="relative flex-1">
-          <div className="pointer-events-none absolute inset-x-0 top-0 bottom-7 flex flex-col justify-between">
+          <div className="pointer-events-none absolute inset-x-0 top-0 bottom-6 flex flex-col justify-between">
             {ticks.map((tick) => (
               <div
                 key={tick}
@@ -54,7 +54,7 @@ export function CashflowChart({ data }: CashflowChartProps) {
             ))}
           </div>
 
-          <div className="relative grid h-56 grid-cols-6 items-end gap-2 pb-7 sm:gap-4">
+          <div className="relative grid h-44 grid-cols-6 items-end gap-2 pb-6 sm:gap-4">
             {data.map((item) => {
               const incomeHeight =
                 item.income > 0 ? Math.max(4, Math.round((item.income / ceiling) * 100)) : 0
@@ -66,7 +66,7 @@ export function CashflowChart({ data }: CashflowChartProps) {
                   key={item.monthKey}
                   className="group relative flex h-full flex-col items-center justify-end"
                 >
-                  <div className="claret-modal pointer-events-none absolute -top-12 z-20 hidden whitespace-nowrap rounded-2xl px-3 py-1.5 text-[11px] group-hover:block">
+                  <div className="claret-modal pointer-events-none absolute -top-12 z-20 translate-y-1 whitespace-nowrap rounded-2xl px-3 py-1.5 text-[11px] opacity-0 transition-all duration-200 ease-out group-hover:translate-y-0 group-hover:opacity-100">
                     <p className="font-semibold text-[var(--brand)] tabular-nums">
                       Thu: {formatCurrency(item.income)}
                     </p>
@@ -77,7 +77,7 @@ export function CashflowChart({ data }: CashflowChartProps) {
 
                   <div className="flex h-full w-full items-end justify-center gap-1.5 sm:gap-2">
                     <div
-                      className={`w-3.5 rounded-full transition-all duration-300 group-hover:brightness-110 sm:w-4 ${
+                      className={`w-4 rounded-full transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:brightness-110 sm:w-5 ${
                         item.isSelected
                           ? 'bg-[var(--brand)] ring-2 ring-[var(--brand)]/25'
                           : 'bg-[var(--brand)]/80'
@@ -85,7 +85,7 @@ export function CashflowChart({ data }: CashflowChartProps) {
                       style={{ height: `${incomeHeight}%` }}
                     />
                     <div
-                      className={`w-3.5 rounded-full transition-all duration-300 sm:w-4 ${
+                      className={`w-4 rounded-full transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] sm:w-5 ${
                         item.isSelected
                           ? 'bg-[var(--brand-light)]/75'
                           : 'bg-[var(--brand-light)]/45 group-hover:bg-[var(--brand-light)]/70'
@@ -95,7 +95,7 @@ export function CashflowChart({ data }: CashflowChartProps) {
                   </div>
 
                   <span
-                    className={`absolute -bottom-7 text-xs ${
+                    className={`absolute -bottom-6 text-xs ${
                       item.isSelected
                         ? 'font-semibold text-[var(--brand)]'
                         : 'font-medium text-[var(--muted)]'

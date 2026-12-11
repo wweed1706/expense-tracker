@@ -65,7 +65,7 @@ export function Topbar({
   const greetingLabel = getDynamicGreeting()
 
   return (
-    <header className="flex flex-wrap items-center justify-between gap-4 pb-1">
+    <header className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-3">
         <button
           type="button"
@@ -80,7 +80,7 @@ export function Topbar({
           <p className="text-xs font-medium text-[var(--muted)]">
             {greetingLabel}
           </p>
-          <h1 className="text-[24px] font-medium leading-tight tracking-[-0.6px] text-[var(--ink)] sm:text-[30px]">
+          <h1 className="text-[22px] font-medium leading-tight tracking-[-0.5px] text-[var(--ink)] sm:text-[26px]">
             {lead}{' '}
             <em className="font-serif-accent text-[1.12em] text-[var(--brand)]">
               {accent}
@@ -90,7 +90,7 @@ export function Topbar({
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-        <div className="flex h-11 items-center rounded-full border border-[var(--edge-card)] bg-[var(--soft-2)] px-1.5">
+        <div className="flex h-10 items-center rounded-full border border-[var(--edge-card)] bg-[var(--soft-2)] px-1.5">
           <button
             type="button"
             onClick={onPrevMonth}
@@ -117,7 +117,7 @@ export function Topbar({
           onClick={onToggleTheme}
           aria-label={theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
           title={theme === 'dark' ? 'Giao diện sáng' : 'Giao diện tối'}
-          className="flex h-11 w-11 items-center justify-center rounded-full border border-[var(--edge-card)] bg-[var(--soft-2)] text-[var(--ink)] transition hover:bg-[var(--soft-3)]"
+          className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--edge-card)] bg-[var(--soft-2)] text-[var(--ink)] transition hover:bg-[var(--soft-3)]"
         >
           {theme === 'dark' ? (
             <Sun className="h-4 w-4" />
@@ -129,7 +129,7 @@ export function Topbar({
         <button
           type="button"
           onClick={onOpenAddModal}
-          className="inline-flex h-11 items-center gap-2 rounded-full bg-[var(--brand)] px-4 text-sm font-medium text-white shadow-md shadow-[var(--brand)]/25 transition hover:brightness-110 active:scale-[0.98] sm:px-5"
+          className="inline-flex h-10 items-center gap-2 rounded-full bg-[var(--brand)] px-4 text-sm font-medium text-white shadow-md shadow-[var(--brand)]/25 transition hover:brightness-110 active:scale-[0.98] sm:px-5"
         >
           <Plus className="h-4 w-4" />
           <span className="hidden sm:inline">Thêm giao dịch</span>

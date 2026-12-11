@@ -52,7 +52,7 @@ export function BudgetGrid({
         const isEditing = editingId === categoryId
 
         return (
-          <div key={categoryId} className="claret-card rounded-[30px] p-5">
+          <div key={categoryId} className="claret-card claret-card-hover rounded-[30px] p-5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-3">
                 <div
@@ -131,7 +131,7 @@ export function BudgetGrid({
 
             <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-[var(--line)]">
               <div
-                className={`h-full rounded-full transition-all duration-300 ${
+                className={`h-full rounded-full transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                   over ? 'bg-[var(--red)]' : meta.barClass
                 }`}
                 style={{ width: `${percent}%` }}
