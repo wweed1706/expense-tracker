@@ -1,11 +1,17 @@
 import { X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { CATEGORIES } from '../data/mockData'
-import type { CategoryId, Transaction, TransactionType } from '../types/transaction'
+import type {
+  CategoryId,
+  CategoryMeta,
+  Transaction,
+  TransactionType,
+} from '../types/transaction'
 import { CategoryIcon } from './CategoryIcon'
+import { CurrencyInput } from './CurrencyInput'
 
 interface AddTransactionModalProps {
   isOpen: boolean
+  categories: CategoryMeta[]
   editingTransaction?: Transaction | null
   defaultDate?: string
   onClose: () => void
@@ -14,6 +20,7 @@ interface AddTransactionModalProps {
 
 export function AddTransactionModal({
   isOpen,
+  categories,
   editingTransaction,
   defaultDate,
   onClose,
@@ -36,25 +43,33 @@ export function AddTransactionModal({
       setDate(editingTransaction.date)
       setNote(editingTransaction.note ?? '')
     } else {
+      const firstExpense = categories.find((c) => c.type === 'expense')
       setType('expense')
       setTitle('')
       setAmount('')
-      setCategory('food')
+      setCategory(firstExpense?.id ?? 'other')
       setDate(defaultDate ?? new Date().toISOString().slice(0, 10))
       setNote('')
     }
-  }, [isOpen, editingTransaction, defaultDate])
+  }, [isOpen, editingTransaction, defaultDate, categories])
+
+  useEffect(() => {
+    if (!isOpen) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isOpen, onClose])
 
   if (!isOpen) return null
 
   const isEditing = Boolean(editingTransaction)
-  const availableCategories = Object.values(CATEGORIES).filter(
-    (c) => c.type === type,
-  )
+  const availableCategories = categories.filter((c) => c.type === type)
 
   const handleTypeChange = (nextType: TransactionType) => {
     setType(nextType)
-    const firstCat = Object.values(CATEGORIES).find((c) => c.type === nextType)
+    const firstCat = categories.find((c) => c.type === nextType)
     if (firstCat) setCategory(firstCat.id)
   }
 
@@ -139,16 +154,16 @@ export function AddTransactionModal({
             <label className="block text-xs font-medium text-[var(--muted)]">
               Số tiền (VND)
             </label>
-            <input
-              type="number"
-              min="1000"
-              step="1000"
-              required
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="Ví dụ: 150000"
-              className="mt-1.5 w-full rounded-[20px] border border-[var(--line-2)] bg-[var(--soft)] px-4 py-2.5 text-base font-semibold text-[var(--ink)] tabular-nums placeholder:font-normal placeholder:text-[var(--faint)] focus:border-[var(--brand)] focus:outline-none"
-            />
+            <div className="mt-1.5">
+              <CurrencyInput
+                required
+                value={amount}
+                onValueChange={setAmount}
+                showQuickThousand
+                placeholder="Ví dụ: 150,000"
+                className="w-full rounded-[20px] border border-[var(--line-2)] bg-[var(--soft)] px-4 py-2.5 text-base font-semibold text-[var(--ink)] tabular-nums placeholder:font-normal placeholder:text-[var(--faint)] focus:border-[var(--brand)] focus:outline-none"
+              />
+            </div>
           </div>
 
           <div>
@@ -169,7 +184,7 @@ export function AddTransactionModal({
             <label className="block text-xs font-medium text-[var(--muted)]">
               Danh mục
             </label>
-            <div className="mt-1.5 grid grid-cols-3 gap-2">
+            <div className="mt-1.5 grid max-h-40 grid-cols-3 gap-2 overflow-y-auto pr-1">
               {availableCategories.map((cat) => {
                 const selected = category === cat.id
                 return (
@@ -177,14 +192,14 @@ export function AddTransactionModal({
                     key={cat.id}
                     type="button"
                     onClick={() => setCategory(cat.id)}
-                    className={`flex flex-col items-center gap-1.5 rounded-[20px] border p-2.5 text-xs font-medium transition ${
+                    className={`flex flex-col items-center gap-1.5 rounded-[18px] border p-2.5 text-xs font-medium transition ${
                       selected
                         ? 'border-[var(--brand)] bg-[var(--brand)] text-white'
                         : 'border-[var(--line)] bg-[var(--soft)] text-[var(--ink-2)] hover:border-[var(--line-2)] hover:bg-[var(--soft-2)]'
                     }`}
                   >
-                    <CategoryIcon category={cat.id} className="h-4 w-4" />
-                    <span className="truncate">{cat.label}</span>
+                    <CategoryIcon icon={cat.icon} className="h-4 w-4" />
+                    <span className="max-w-full truncate">{cat.label}</span>
                   </button>
                 )
               })}

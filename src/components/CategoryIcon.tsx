@@ -1,42 +1,57 @@
 import {
   Briefcase,
   Car,
+  Coffee,
   Film,
+  Gift,
+  GraduationCap,
   HeartPulse,
   Home,
   Laptop,
   MoreHorizontal,
+  Plane,
   ShoppingBag,
   Utensils,
+  Zap,
 } from 'lucide-react'
-import type { CategoryId } from '../types/transaction'
+import type { IconName } from '../types/transaction'
 
 interface CategoryIconProps {
-  category: CategoryId
+  icon: IconName
   className?: string
 }
 
 export function CategoryIcon({
-  category,
+  icon,
   className = 'h-5 w-5',
 }: CategoryIconProps) {
-  switch (category) {
-    case 'food':
+  switch (icon) {
+    case 'utensils':
       return <Utensils className={className} />
-    case 'housing':
+    case 'home':
       return <Home className={className} />
-    case 'transport':
+    case 'car':
       return <Car className={className} />
-    case 'shopping':
+    case 'shopping-bag':
       return <ShoppingBag className={className} />
-    case 'entertainment':
+    case 'film':
       return <Film className={className} />
-    case 'health':
+    case 'heart-pulse':
       return <HeartPulse className={className} />
-    case 'salary':
+    case 'briefcase':
       return <Briefcase className={className} />
-    case 'freelance':
+    case 'laptop':
       return <Laptop className={className} />
+    case 'coffee':
+      return <Coffee className={className} />
+    case 'zap':
+      return <Zap className={className} />
+    case 'graduation-cap':
+      return <GraduationCap className={className} />
+    case 'plane':
+      return <Plane className={className} />
+    case 'gift':
+      return <Gift className={className} />
     default:
       return <MoreHorizontal className={className} />
   }

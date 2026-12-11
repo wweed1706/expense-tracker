@@ -4,23 +4,43 @@ import { AddTransactionModal } from './components/AddTransactionModal'
 import { BudgetGrid } from './components/BudgetGrid'
 import { CashflowChart } from './components/CashflowChart'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
+import { SettingsView } from './components/SettingsView'
 import { Sidebar, type DashboardTab } from './components/Sidebar'
 import { SpendingDonutCard } from './components/SpendingDonutCard'
 import { SummaryCards } from './components/SummaryCards'
 import { Topbar } from './components/Topbar'
 import { TransactionList } from './components/TransactionList'
 import {
+  buildCategoryMap,
   createInitialTransactions,
+  DEFAULT_CATEGORIES,
   DEFAULT_CATEGORY_BUDGETS,
   DEFAULT_MONTHLY_BUDGET,
+  DEFAULT_RECURRING_ITEMS,
   type MonthlyCashflowPoint,
 } from './data/mockData'
 import { useLocalStorage } from './hooks/useLocalStorage'
 import { useTheme } from './hooks/useTheme'
-import type { CategoryId, Transaction, TransactionType } from './types/transaction'
+import type {
+  CategoryId,
+  CategoryMeta,
+  RecurringItem,
+  Transaction,
+  TransactionType,
+} from './types/transaction'
+import {
+  exportAppBackupToJson,
+  exportTransactionsToCsv,
+  parseBackupJson,
+} from './utils/backup'
 
 function getMonthKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+}
+
+interface ToastState {
+  message: string
+  undoTransaction?: Transaction
 }
 
 function App() {
@@ -37,8 +57,16 @@ function App() {
     DEFAULT_MONTHLY_BUDGET,
   )
   const [categoryBudgets, setCategoryBudgets] = useLocalStorage<
-    Partial<Record<CategoryId, number>>
+    Record<string, number>
   >('expense-tracker-category-budgets-v1', DEFAULT_CATEGORY_BUDGETS)
+  const [categories, setCategories] = useLocalStorage<CategoryMeta[]>(
+    'expense-tracker-categories-v1',
+    DEFAULT_CATEGORIES,
+  )
+  const [recurringItems, setRecurringItems] = useLocalStorage<RecurringItem[]>(
+    'expense-tracker-recurring-v1',
+    DEFAULT_RECURRING_ITEMS,
+  )
 
   const [selectedDate, setSelectedDate] = useState(() => {
     const now = new Date()
@@ -50,15 +78,24 @@ function App() {
 
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null)
-  const [deletedUndo, setDeletedUndo] = useState<Transaction | null>(null)
-  const undoTimerRef = useRef<number | null>(null)
+  const [toast, setToast] = useState<ToastState | null>(null)
+  const toastTimerRef = useRef<number | null>(null)
+
+  const showToast = (nextToast: ToastState, durationMs = 4500) => {
+    setToast(nextToast)
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null)
+    }, durationMs)
+  }
 
   useEffect(() => {
     return () => {
-      if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current)
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
     }
   }, [])
 
+  const categoryMap = useMemo(() => buildCategoryMap(categories), [categories])
   const monthKey = getMonthKey(selectedDate)
   const monthLabel = `Tháng ${selectedDate.getMonth() + 1}, ${selectedDate.getFullYear()}`
 
@@ -117,7 +154,6 @@ function App() {
     }
   }, [monthlyTransactions])
 
-  // Dynamically compute 6-month cashflow ending at selectedDate
   const cashflowData = useMemo<MonthlyCashflowPoint[]>(() => {
     const points: MonthlyCashflowPoint[] = []
 
@@ -171,6 +207,7 @@ function App() {
       setTransactions((prev) =>
         prev.map((tx) => (tx.id === editingId ? { ...data, id: editingId } : tx)),
       )
+      showToast({ message: `Đã cập nhật "${data.title}"` })
       return
     }
 
@@ -179,6 +216,7 @@ function App() {
       id: `tx-${Date.now()}`,
     }
     setTransactions((prev) => [created, ...prev])
+    showToast({ message: `Đã thêm "${data.title}"` })
   }
 
   const handleDeleteTransaction = (id: string) => {
@@ -186,19 +224,18 @@ function App() {
     if (!target) return
 
     setTransactions((prev) => prev.filter((tx) => tx.id !== id))
-    setDeletedUndo(target)
-
-    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current)
-    undoTimerRef.current = window.setTimeout(() => {
-      setDeletedUndo(null)
-    }, 5000)
+    showToast(
+      { message: `Đã xóa "${target.title}"`, undoTransaction: target },
+      5500,
+    )
   }
 
   const handleUndoDelete = () => {
-    if (!deletedUndo) return
-    setTransactions((prev) => [deletedUndo, ...prev])
-    setDeletedUndo(null)
-    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current)
+    if (!toast?.undoTransaction) return
+    const restored = toast.undoTransaction
+    setTransactions((prev) => [restored, ...prev])
+    setToast(null)
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
   }
 
   const handleUpdateCategoryBudget = (categoryId: CategoryId, nextLimit: number) => {
@@ -208,9 +245,145 @@ function App() {
     }))
   }
 
+  // Phase 1: Custom Categories
+  const handleAddCategory = (category: Omit<CategoryMeta, 'id' | 'isCustom'>) => {
+    const created: CategoryMeta = {
+      ...category,
+      id: `cat-${Date.now()}`,
+      isCustom: true,
+    }
+    setCategories((prev) => [...prev, created])
+    showToast({ message: `Đã thêm danh mục "${created.label}"` })
+  }
+
+  const handleDeleteCategory = (id: CategoryId) => {
+    const target = categories.find((c) => c.id === id)
+    if (!target?.isCustom) return
+    setCategories((prev) => prev.filter((c) => c.id !== id))
+    // Reassign transactions using deleted category to 'other'
+    setTransactions((prev) =>
+      prev.map((tx) => (tx.category === id ? { ...tx, category: 'other' } : tx)),
+    )
+    if (selectedCategory === id) setSelectedCategory('all')
+    showToast({ message: `Đã xóa danh mục "${target.label}"` })
+  }
+
+  // Phase 1: Recurring Transactions
+  const handleAddRecurring = (item: Omit<RecurringItem, 'id'>) => {
+    const created: RecurringItem = {
+      ...item,
+      id: `rec-${Date.now()}`,
+    }
+    setRecurringItems((prev) => [created, ...prev])
+    showToast({ message: `Đã thêm khoản định kỳ "${created.title}"` })
+  }
+
+  const handleToggleRecurring = (id: string) => {
+    setRecurringItems((prev) =>
+      prev.map((item) =>
+        item.id === id ? { ...item, active: !item.active } : item,
+      ),
+    )
+  }
+
+  const handleDeleteRecurring = (id: string) => {
+    setRecurringItems((prev) => prev.filter((item) => item.id !== id))
+  }
+
+  const handleApplyRecurringToMonth = () => {
+    const activeItems = recurringItems.filter((item) => item.active)
+    if (activeItems.length === 0) return
+
+    const toCreate: Transaction[] = []
+    for (const item of activeItems) {
+      const day = String(Math.min(28, Math.max(1, item.dayOfMonth))).padStart(2, '0')
+      const dateStr = `${monthKey}-${day}`
+      const alreadyExists = monthlyTransactions.some(
+        (tx) =>
+          tx.title.toLowerCase() === item.title.toLowerCase() &&
+          tx.amount === item.amount &&
+          tx.type === item.type,
+      )
+      if (!alreadyExists) {
+        toCreate.push({
+          id: `tx-rec-${item.id}-${monthKey}-${Date.now()}`,
+          title: item.title,
+          amount: item.amount,
+          type: item.type,
+          category: item.category,
+          date: dateStr,
+          note: item.note ?? 'Tạo từ giao dịch định kỳ',
+        })
+      }
+    }
+
+    if (toCreate.length === 0) {
+      showToast({ message: `Tất cả khoản định kỳ đã có trong ${monthLabel}` })
+      return
+    }
+
+    setTransactions((prev) => [...toCreate, ...prev])
+    showToast({
+      message: `Đã tạo ${toCreate.length} giao dịch định kỳ cho ${monthLabel}`,
+    })
+  }
+
+  // Phase 1: Backup & Data Management
+  const handleExportCsv = () => {
+    exportTransactionsToCsv(transactions, categoryMap)
+    showToast({ message: 'Đã xuất file CSV (hỗ trợ Excel tiếng Việt)' })
+  }
+
+  const handleExportJson = () => {
+    exportAppBackupToJson({
+      transactions,
+      monthlyBudget,
+      categoryBudgets,
+      categories,
+      recurringItems,
+    })
+    showToast({ message: 'Đã tải xuống file sao lưu JSON' })
+  }
+
+  const handleImportJson = (rawText: string) => {
+    const parsed = parseBackupJson(rawText)
+    if (!parsed) {
+      showToast({ message: 'File JSON không hợp lệ, vui lòng kiểm tra lại' })
+      return
+    }
+    setTransactions(parsed.transactions)
+    setMonthlyBudget(parsed.monthlyBudget)
+    if (Object.keys(parsed.categoryBudgets).length > 0) {
+      setCategoryBudgets(parsed.categoryBudgets)
+    }
+    if (parsed.categories.length > 0) {
+      setCategories(parsed.categories)
+    }
+    if (parsed.recurringItems.length > 0) {
+      setRecurringItems(parsed.recurringItems)
+    }
+    showToast({
+      message: `Đã khôi phục ${parsed.transactions.length} giao dịch từ bản sao lưu`,
+    })
+  }
+
+  const handleResetSampleData = () => {
+    setTransactions(createInitialTransactions())
+    setMonthlyBudget(DEFAULT_MONTHLY_BUDGET)
+    setCategoryBudgets(DEFAULT_CATEGORY_BUDGETS)
+    setCategories(DEFAULT_CATEGORIES)
+    setRecurringItems(DEFAULT_RECURRING_ITEMS)
+    showToast({ message: 'Đã khôi phục toàn bộ dữ liệu mẫu ban đầu' })
+  }
+
+  const handleClearAllData = () => {
+    setTransactions([])
+    showToast({ message: 'Đã xóa toàn bộ giao dịch — sẵn sàng bắt đầu dùng thật!' })
+  }
+
   return (
-    <div className="claret-room min-h-screen p-2 sm:p-3 lg:p-4">
-      <div className="claret-shell mx-auto grid min-h-[calc(100dvh-2rem)] w-full grid-cols-1 gap-4 rounded-[28px] p-3.5 sm:rounded-[34px] sm:p-5 lg:grid-cols-[62px_minmax(0,1fr)] lg:gap-5">
+    <div className="claret-room flex min-h-screen items-start justify-center p-2.5 sm:p-4 lg:items-center lg:px-8 lg:py-4">
+      <div className="claret-shell mx-auto grid w-full max-w-[1780px] grid-cols-1 gap-4 rounded-[28px] p-3.5 sm:rounded-[34px] sm:p-5 lg:min-h-[calc(100dvh-2.25rem)] lg:grid-cols-[62px_minmax(0,1fr)] lg:gap-5">
         <Sidebar
           activeTab={activeTab}
           onSelectTab={setActiveTab}
@@ -221,7 +394,7 @@ function App() {
           onCloseMobile={() => setIsMobileMenuOpen(false)}
         />
 
-        <div className="min-w-0 space-y-4">
+        <div className="flex min-w-0 flex-col space-y-4">
           <Topbar
             activeTab={activeTab}
             monthLabel={monthLabel}
@@ -233,7 +406,7 @@ function App() {
             onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
           />
 
-          <main key={activeTab} className="claret-view-enter space-y-4">
+          <main key={activeTab} className="claret-view-enter flex-1 space-y-4">
             {activeTab === 'overview' && (
               <>
                 <SummaryCards
@@ -251,6 +424,7 @@ function App() {
                   <div className="xl:col-span-4">
                     <SpendingDonutCard
                       transactions={monthlyTransactions}
+                      categoryMap={categoryMap}
                       totalExpense={summary.totalExpense}
                     />
                   </div>
@@ -261,6 +435,8 @@ function App() {
                     <TransactionList
                       compact
                       transactions={filteredTransactions}
+                      categories={categories}
+                      categoryMap={categoryMap}
                       filterType={filterType}
                       onFilterTypeChange={setFilterType}
                       selectedCategory={selectedCategory}
@@ -275,6 +451,7 @@ function App() {
                     <CategoryBreakdown
                       showTopCategories={false}
                       transactions={monthlyTransactions}
+                      categoryMap={categoryMap}
                       totalExpense={summary.totalExpense}
                       monthlyBudget={monthlyBudget}
                       onUpdateMonthlyBudget={setMonthlyBudget}
@@ -289,6 +466,8 @@ function App() {
                 title="Toàn bộ"
                 accentWord="giao dịch"
                 transactions={filteredTransactions}
+                categories={categories}
+                categoryMap={categoryMap}
                 filterType={filterType}
                 onFilterTypeChange={setFilterType}
                 selectedCategory={selectedCategory}
@@ -301,10 +480,11 @@ function App() {
             )}
 
             {activeTab === 'budgets' && (
-              <div className="grid grid-cols-1 gap-[18px] xl:grid-cols-12">
+              <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
                 <div className="xl:col-span-8">
                   <BudgetGrid
                     transactions={monthlyTransactions}
+                    categories={categories}
                     categoryBudgets={categoryBudgets}
                     onUpdateCategoryBudget={handleUpdateCategoryBudget}
                   />
@@ -312,6 +492,7 @@ function App() {
                 <div className="xl:col-span-4">
                   <CategoryBreakdown
                     transactions={monthlyTransactions}
+                    categoryMap={categoryMap}
                     totalExpense={summary.totalExpense}
                     monthlyBudget={monthlyBudget}
                     onUpdateMonthlyBudget={setMonthlyBudget}
@@ -321,7 +502,7 @@ function App() {
             )}
 
             {activeTab === 'analytics' && (
-              <div className="space-y-6">
+              <div className="space-y-4">
                 <SummaryCards
                   balance={summary.balance}
                   totalIncome={summary.totalIncome}
@@ -329,18 +510,40 @@ function App() {
                   incomeCount={summary.incomeCount}
                   expenseCount={summary.expenseCount}
                 />
-                <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+                <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
                   <div className="xl:col-span-8">
                     <CashflowChart data={cashflowData} />
                   </div>
                   <div className="xl:col-span-4">
                     <SpendingDonutCard
                       transactions={monthlyTransactions}
+                      categoryMap={categoryMap}
                       totalExpense={summary.totalExpense}
                     />
                   </div>
                 </div>
               </div>
+            )}
+
+            {activeTab === 'settings' && (
+              <SettingsView
+                monthLabel={monthLabel}
+                categories={categories}
+                categoryMap={categoryMap}
+                recurringItems={recurringItems}
+                transactionCount={transactions.length}
+                onAddCategory={handleAddCategory}
+                onDeleteCategory={handleDeleteCategory}
+                onAddRecurring={handleAddRecurring}
+                onToggleRecurring={handleToggleRecurring}
+                onDeleteRecurring={handleDeleteRecurring}
+                onApplyRecurringToMonth={handleApplyRecurringToMonth}
+                onExportCsv={handleExportCsv}
+                onExportJson={handleExportJson}
+                onImportJson={handleImportJson}
+                onResetSampleData={handleResetSampleData}
+                onClearAllData={handleClearAllData}
+              />
             )}
           </main>
         </div>
@@ -348,6 +551,7 @@ function App() {
 
       <AddTransactionModal
         isOpen={isModalOpen}
+        categories={categories}
         editingTransaction={editingTransaction}
         defaultDate={defaultModalDate}
         onClose={() => {
@@ -357,25 +561,27 @@ function App() {
         onSave={handleSaveTransaction}
       />
 
-      {deletedUndo && (
+      {toast && (
         <div
           role="status"
           className="claret-modal claret-toast-enter fixed right-5 bottom-5 z-50 flex items-center gap-3 rounded-full py-2.5 pl-4 pr-3 text-sm text-[var(--ink)]"
         >
-          <span className="max-w-52 truncate text-xs font-medium">
-            Đã xóa &ldquo;{deletedUndo.title}&rdquo;
+          <span className="max-w-64 truncate text-xs font-medium">
+            {toast.message}
           </span>
+          {toast.undoTransaction && (
+            <button
+              type="button"
+              onClick={handleUndoDelete}
+              className="inline-flex items-center gap-1 rounded-full bg-[var(--brand)] px-3 py-1 text-xs font-semibold text-white transition hover:brightness-110"
+            >
+              <RotateCcw className="h-3 w-3" />
+              Hoàn tác
+            </button>
+          )}
           <button
             type="button"
-            onClick={handleUndoDelete}
-            className="inline-flex items-center gap-1 rounded-full bg-[var(--brand)] px-3 py-1 text-xs font-semibold text-white transition hover:brightness-110"
-          >
-            <RotateCcw className="h-3 w-3" />
-            Hoàn tác
-          </button>
-          <button
-            type="button"
-            onClick={() => setDeletedUndo(null)}
+            onClick={() => setToast(null)}
             aria-label="Đóng thông báo"
             className="flex h-6 w-6 items-center justify-center rounded-full text-[var(--muted)] hover:bg-[var(--soft)] hover:text-[var(--ink)]"
           >

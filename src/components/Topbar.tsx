@@ -25,6 +25,7 @@ const TAB_HEADINGS: Record<DashboardTab, { lead: string; accent: string }> = {
   transactions: { lead: 'Danh sách', accent: 'giao dịch' },
   budgets: { lead: 'Ngân sách', accent: 'trong tháng' },
   analytics: { lead: 'Báo cáo', accent: 'dòng tiền' },
+  settings: { lead: 'Cài đặt &', accent: 'dữ liệu' },
 }
 
 const WEEKDAYS_VI = [

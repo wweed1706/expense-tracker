@@ -1,11 +1,13 @@
 import { Check, Pencil, X } from 'lucide-react'
 import { useState } from 'react'
-import { CATEGORIES } from '../data/mockData'
-import type { CategoryId, Transaction } from '../types/transaction'
+import { getCategoryMeta } from '../data/mockData'
+import type { CategoryId, CategoryMeta, Transaction } from '../types/transaction'
 import { formatCurrency } from '../utils/format'
+import { CurrencyInput } from './CurrencyInput'
 
 interface CategoryBreakdownProps {
   transactions: Transaction[]
+  categoryMap: Record<CategoryId, CategoryMeta>
   totalExpense: number
   monthlyBudget: number
   showTopCategories?: boolean
@@ -14,6 +16,7 @@ interface CategoryBreakdownProps {
 
 export function CategoryBreakdown({
   transactions,
+  categoryMap,
   totalExpense,
   monthlyBudget,
   showTopCategories = true,
@@ -29,16 +32,16 @@ export function CategoryBreakdown({
 
   const expenseByCategory = transactions
     .filter((tx) => tx.type === 'expense')
-    .reduce<Partial<Record<CategoryId, number>>>((acc, tx) => {
+    .reduce<Record<CategoryId, number>>((acc, tx) => {
       acc[tx.category] = (acc[tx.category] ?? 0) + tx.amount
       return acc
     }, {})
 
   const sortedCategories = Object.entries(expenseByCategory)
     .map(([categoryId, amount]) => ({
-      meta: CATEGORIES[categoryId as CategoryId],
-      amount: amount ?? 0,
-      percent: totalExpense > 0 ? Math.round(((amount ?? 0) / totalExpense) * 100) : 0,
+      meta: getCategoryMeta(categoryMap, categoryId),
+      amount,
+      percent: totalExpense > 0 ? Math.round((amount / totalExpense) * 100) : 0,
     }))
     .sort((a, b) => b.amount - a.amount)
 
@@ -94,16 +97,15 @@ export function CategoryBreakdown({
 
         {isEditingBudget && (
           <form onSubmit={handleSaveBudget} className="mt-4 flex items-center gap-2">
-            <input
-              type="number"
-              min="100000"
-              step="100000"
-              value={draftBudget}
-              onChange={(e) => setDraftBudget(e.target.value)}
-              aria-label="Hạn mức tháng (VND)"
-              className="h-9 flex-1 rounded-full border border-[var(--line-2)] bg-[var(--soft-2)] px-3.5 text-xs font-semibold text-[var(--ink)] tabular-nums focus:border-[var(--brand)] focus:outline-none"
-              autoFocus
-            />
+            <div className="flex-1">
+              <CurrencyInput
+                value={draftBudget}
+                onValueChange={setDraftBudget}
+                aria-label="Hạn mức tháng (VND)"
+                className="h-9 w-full rounded-full border border-[var(--line-2)] bg-[var(--soft-2)] px-3.5 text-xs font-semibold text-[var(--ink)] tabular-nums focus:border-[var(--brand)] focus:outline-none"
+                autoFocus
+              />
+            </div>
             <button
               type="submit"
               aria-label="Lưu hạn mức"
@@ -201,8 +203,11 @@ export function CategoryBreakdown({
                   </div>
                   <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--line)]">
                     <div
-                      className={`h-full rounded-full transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${meta.barClass}`}
-                      style={{ width: `${percent}%` }}
+                      className="h-full rounded-full transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                      style={{
+                        width: `${percent}%`,
+                        backgroundColor: meta.color,
+                      }}
                     />
                   </div>
                 </div>

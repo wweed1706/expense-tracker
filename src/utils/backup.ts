@@ -1,0 +1,109 @@
+import { getCategoryMeta } from '../data/mockData'
+import type {
+  AppBackupData,
+  CategoryId,
+  CategoryMeta,
+  Transaction,
+} from '../types/transaction'
+
+function triggerDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
+}
+
+function escapeCsvCell(value: string | number): string {
+  const str = String(value)
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`
+  }
+  return str
+}
+
+export function exportTransactionsToCsv(
+  transactions: Transaction[],
+  categoryMap: Record<CategoryId, CategoryMeta>,
+  filename = `expense-tracker-${new Date().toISOString().slice(0, 10)}.csv`,
+) {
+  const headers = ['Ngày', 'Tiêu đề', 'Loại', 'Danh mục', 'Số tiền (VND)', 'Ghi chú']
+  const rows = transactions
+    .slice()
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .map((tx) => {
+      const cat = getCategoryMeta(categoryMap, tx.category)
+      return [
+        tx.date,
+        tx.title,
+        tx.type === 'income' ? 'Thu nhập' : 'Chi tiêu',
+        cat.label,
+        tx.type === 'income' ? tx.amount : -tx.amount,
+        tx.note ?? '',
+      ]
+        .map(escapeCsvCell)
+        .join(',')
+    })
+
+  // Prepend UTF-8 BOM so Microsoft Excel displays Vietnamese characters cleanly
+  const csvContent = `\uFEFF${[headers.join(','), ...rows].join('\r\n')}`
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+  triggerDownload(blob, filename)
+}
+
+export function exportAppBackupToJson(
+  data: Omit<AppBackupData, 'version' | 'exportedAt'>,
+  filename = `expense-tracker-backup-${new Date().toISOString().slice(0, 10)}.json`,
+) {
+  const payload: AppBackupData = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    ...data,
+  }
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {
+    type: 'application/json;charset=utf-8;',
+  })
+  triggerDownload(blob, filename)
+}
+
+export function parseBackupJson(rawText: string): AppBackupData | null {
+  try {
+    const parsed = JSON.parse(rawText) as Partial<AppBackupData>
+    if (!parsed || typeof parsed !== 'object') return null
+    if (!Array.isArray(parsed.transactions)) return null
+
+    const validTransactions = parsed.transactions.filter(
+      (tx): tx is Transaction =>
+        Boolean(tx) &&
+        typeof tx.id === 'string' &&
+        typeof tx.title === 'string' &&
+        typeof tx.amount === 'number' &&
+        (tx.type === 'income' || tx.type === 'expense') &&
+        typeof tx.category === 'string' &&
+        typeof tx.date === 'string',
+    )
+
+    return {
+      version: 1,
+      exportedAt: parsed.exportedAt ?? new Date().toISOString(),
+      transactions: validTransactions,
+      monthlyBudget:
+        typeof parsed.monthlyBudget === 'number' && parsed.monthlyBudget > 0
+          ? parsed.monthlyBudget
+          : 12_000_000,
+      categoryBudgets:
+        parsed.categoryBudgets && typeof parsed.categoryBudgets === 'object'
+          ? parsed.categoryBudgets
+          : {},
+      categories: Array.isArray(parsed.categories) ? parsed.categories : [],
+      recurringItems: Array.isArray(parsed.recurringItems)
+        ? parsed.recurringItems
+        : [],
+    }
+  } catch {
+    return null
+  }
+}

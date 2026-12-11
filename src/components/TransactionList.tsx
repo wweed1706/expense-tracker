@@ -1,11 +1,18 @@
 import { Pencil, Search, SlidersHorizontal, Trash2 } from 'lucide-react'
-import { CATEGORIES } from '../data/mockData'
-import type { CategoryId, Transaction, TransactionType } from '../types/transaction'
+import { getCategoryMeta } from '../data/mockData'
+import type {
+  CategoryId,
+  CategoryMeta,
+  Transaction,
+  TransactionType,
+} from '../types/transaction'
 import { formatCurrency, formatShortDate } from '../utils/format'
 import { CategoryIcon } from './CategoryIcon'
 
 interface TransactionListProps {
   transactions: Transaction[]
+  categories: CategoryMeta[]
+  categoryMap: Record<CategoryId, CategoryMeta>
   title?: string
   accentWord?: string
   compact?: boolean
@@ -27,6 +34,8 @@ const FILTER_TABS: { value: 'all' | TransactionType; label: string }[] = [
 
 export function TransactionList({
   transactions,
+  categories,
+  categoryMap,
   title = 'Giao dịch',
   accentWord = 'gần đây',
   compact = false,
@@ -91,16 +100,14 @@ export function TransactionList({
           <SlidersHorizontal className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
           <select
             value={selectedCategory}
-            onChange={(e) =>
-              onCategoryChange(e.target.value as 'all' | CategoryId)
-            }
+            onChange={(e) => onCategoryChange(e.target.value)}
             aria-label="Lọc theo danh mục"
             className="h-9 w-full appearance-none rounded-full border border-[var(--line)] bg-[var(--soft)] pl-10 pr-8 text-xs text-[var(--ink)] focus:border-[var(--brand)] focus:bg-[var(--soft-3)] focus:outline-none sm:text-sm"
           >
             <option value="all" className="bg-[var(--card-solid)] text-[var(--ink)]">
               Tất cả danh mục
             </option>
-            {Object.values(CATEGORIES).map((cat) => (
+            {categories.map((cat) => (
               <option
                 key={cat.id}
                 value={cat.id}
@@ -114,7 +121,7 @@ export function TransactionList({
       </div>
 
       {transactions.length === 0 ? (
-        <div className="px-6 py-14 text-center">
+        <div className="px-6 py-12 text-center">
           <p className="text-sm font-medium text-[var(--ink)]">
             Không tìm thấy giao dịch nào
           </p>
@@ -124,12 +131,12 @@ export function TransactionList({
         </div>
       ) : (
         <ul
-          className={`mt-3 space-y-1 ${
-            compact ? 'max-h-[210px] overflow-y-auto pr-1' : ''
+          className={`claret-scroll mt-3 space-y-1 overflow-y-auto pr-1.5 ${
+            compact ? 'max-h-[210px]' : 'max-h-[calc(100dvh-16.5rem)]'
           }`}
         >
           {transactions.map((tx) => {
-            const meta = CATEGORIES[tx.category]
+            const meta = getCategoryMeta(categoryMap, tx.category)
             const isIncome = tx.type === 'income'
 
             return (
@@ -139,9 +146,13 @@ export function TransactionList({
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <div
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${meta.bgClass} ${meta.textClass}`}
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+                    style={{
+                      backgroundColor: `${meta.color}22`,
+                      color: meta.color,
+                    }}
                   >
-                    <CategoryIcon category={tx.category} className="h-4 w-4" />
+                    <CategoryIcon icon={meta.icon} className="h-4 w-4" />
                   </div>
 
                   <div className="min-w-0">

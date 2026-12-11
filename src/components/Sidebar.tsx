@@ -5,13 +5,19 @@ import {
   Moon,
   PiggyBank,
   Plus,
+  Settings,
   Sun,
   Wallet,
   X,
 } from 'lucide-react'
 import type { Theme } from '../hooks/useTheme'
 
-export type DashboardTab = 'overview' | 'transactions' | 'budgets' | 'analytics'
+export type DashboardTab =
+  | 'overview'
+  | 'transactions'
+  | 'budgets'
+  | 'analytics'
+  | 'settings'
 
 interface SidebarProps {
   activeTab: DashboardTab
@@ -32,6 +38,7 @@ const NAV_ITEMS: {
   { id: 'transactions', label: 'Giao dịch', icon: ArrowLeftRight },
   { id: 'budgets', label: 'Ngân sách', icon: PiggyBank },
   { id: 'analytics', label: 'Báo cáo', icon: BarChart3 },
+  { id: 'settings', label: 'Cài đặt & Dữ liệu', icon: Settings },
 ]
 
 export function Sidebar({
@@ -53,7 +60,7 @@ export function Sidebar({
       {/* Desktop Sticky Floating Icon Dock (62px, 31px radius) */}
       <aside
         aria-label="Điều hướng chính"
-        className="claret-dock sticky top-4 hidden h-[calc(100dvh-2rem)] w-[62px] shrink-0 flex-col items-center justify-between rounded-[31px] px-2 py-4 text-[var(--on-dock)] lg:flex"
+        className="claret-dock sticky top-5 hidden w-[62px] shrink-0 flex-col items-center justify-between self-stretch rounded-[31px] px-2 py-4 text-[var(--on-dock)] lg:flex"
       >
         <div className="flex flex-col items-center gap-4">
           <button

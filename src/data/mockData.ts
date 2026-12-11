@@ -1,95 +1,132 @@
-import type { CategoryId, CategoryMeta, Transaction } from '../types/transaction'
+import type {
+  CategoryId,
+  CategoryMeta,
+  IconName,
+  RecurringItem,
+  Transaction,
+} from '../types/transaction'
 
-export const CATEGORIES: Record<CategoryId, CategoryMeta> = {
-  housing: {
+export const DEFAULT_CATEGORIES: CategoryMeta[] = [
+  {
     id: 'housing',
     label: 'Nhà cửa & Hóa đơn',
     type: 'expense',
     color: '#a32048',
-    bgClass: 'bg-[#a32048]/12 dark:bg-[#d4486b]/20',
-    textClass: 'text-[#8d1c3d] dark:text-[#f2a0ad]',
-    barClass: 'bg-[#a32048] dark:bg-[#d4486b]',
+    icon: 'home',
   },
-  food: {
+  {
     id: 'food',
     label: 'Ăn uống',
     type: 'expense',
     color: '#d79211',
-    bgClass: 'bg-[#d79211]/14 dark:bg-[#e0a52f]/20',
-    textClass: 'text-[#9e6506] dark:text-[#f5c763]',
-    barClass: 'bg-[#d79211] dark:bg-[#e0a52f]',
+    icon: 'utensils',
   },
-  shopping: {
+  {
     id: 'shopping',
     label: 'Mua sắm',
     type: 'expense',
     color: '#7047cf',
-    bgClass: 'bg-[#7047cf]/12 dark:bg-[#9a79e6]/20',
-    textClass: 'text-[#5b35b3] dark:text-[#c4b0f7]',
-    barClass: 'bg-[#7047cf] dark:bg-[#9a79e6]',
+    icon: 'shopping-bag',
   },
-  transport: {
+  {
     id: 'transport',
     label: 'Di chuyển',
     type: 'expense',
     color: '#2a6fd6',
-    bgClass: 'bg-[#2a6fd6]/12 dark:bg-[#4b85e8]/20',
-    textClass: 'text-[#2159ad] dark:text-[#8eb5f5]',
-    barClass: 'bg-[#2a6fd6] dark:bg-[#4b85e8]',
+    icon: 'car',
   },
-  health: {
+  {
     id: 'health',
     label: 'Sức khỏe',
     type: 'expense',
     color: '#10997a',
-    bgClass: 'bg-[#10997a]/12 dark:bg-[#17a886]/20',
-    textClass: 'text-[#0c7a61] dark:text-[#5ed6ba]',
-    barClass: 'bg-[#10997a] dark:bg-[#17a886]',
+    icon: 'heart-pulse',
   },
-  entertainment: {
+  {
     id: 'entertainment',
     label: 'Giải trí',
     type: 'expense',
     color: '#c04765',
-    bgClass: 'bg-[#c04765]/14 dark:bg-[#de7089]/20',
-    textClass: 'text-[#992d4a] dark:text-[#f09db0]',
-    barClass: 'bg-[#c04765] dark:bg-[#de7089]',
+    icon: 'film',
   },
-  salary: {
+  {
     id: 'salary',
     label: 'Lương',
     type: 'income',
     color: '#1f9355',
-    bgClass: 'bg-[#1f9355]/14 dark:bg-[#34d399]/18',
-    textClass: 'text-[#187644] dark:text-[#5eead4]',
-    barClass: 'bg-[#1f9355] dark:bg-[#34d399]',
+    icon: 'briefcase',
   },
-  freelance: {
+  {
     id: 'freelance',
     label: 'Freelance',
     type: 'income',
     color: '#10997a',
-    bgClass: 'bg-[#10997a]/14 dark:bg-[#17a886]/20',
-    textClass: 'text-[#0c7a61] dark:text-[#5ed6ba]',
-    barClass: 'bg-[#10997a] dark:bg-[#17a886]',
+    icon: 'laptop',
   },
-  other: {
+  {
     id: 'other',
     label: 'Khác',
     type: 'expense',
     color: '#746166',
-    bgClass: 'bg-[#746166]/14 dark:bg-white/10',
-    textClass: 'text-[#5c4a4f] dark:text-[#ddc8ce]',
-    barClass: 'bg-[#746166] dark:bg-[#9b878d]',
+    icon: 'more-horizontal',
   },
+]
+
+export const COLOR_PRESETS = [
+  '#a32048',
+  '#c04765',
+  '#d79211',
+  '#1f9355',
+  '#10997a',
+  '#2a6fd6',
+  '#7047cf',
+  '#746166',
+]
+
+export const ICON_OPTIONS: { id: IconName; label: string }[] = [
+  { id: 'home', label: 'Nhà' },
+  { id: 'utensils', label: 'Ăn uống' },
+  { id: 'coffee', label: 'Cà phê' },
+  { id: 'shopping-bag', label: 'Mua sắm' },
+  { id: 'car', label: 'Xe' },
+  { id: 'zap', label: 'Điện nước' },
+  { id: 'heart-pulse', label: 'Sức khỏe' },
+  { id: 'film', label: 'Giải trí' },
+  { id: 'graduation-cap', label: 'Học tập' },
+  { id: 'plane', label: 'Du lịch' },
+  { id: 'gift', label: 'Quà tặng' },
+  { id: 'briefcase', label: 'Lương' },
+  { id: 'laptop', label: 'Freelance' },
+  { id: 'more-horizontal', label: 'Khác' },
+]
+
+export const FALLBACK_CATEGORY: CategoryMeta = {
+  id: 'other',
+  label: 'Khác',
+  type: 'expense',
+  color: '#746166',
+  icon: 'more-horizontal',
+}
+
+export function buildCategoryMap(
+  categories: CategoryMeta[],
+): Record<CategoryId, CategoryMeta> {
+  return categories.reduce<Record<CategoryId, CategoryMeta>>((acc, cat) => {
+    acc[cat.id] = cat
+    return acc
+  }, {})
+}
+
+export function getCategoryMeta(
+  categoryMap: Record<CategoryId, CategoryMeta>,
+  id: CategoryId,
+): CategoryMeta {
+  return categoryMap[id] ?? FALLBACK_CATEGORY
 }
 
 export const DEFAULT_MONTHLY_BUDGET = 12_000_000
 
-export const DEFAULT_CATEGORY_BUDGETS: Record<
-  'housing' | 'food' | 'shopping' | 'transport' | 'entertainment' | 'health',
-  number
-> = {
+export const DEFAULT_CATEGORY_BUDGETS: Record<string, number> = {
   housing: 5_000_000,
   food: 3_000_000,
   shopping: 2_000_000,
@@ -97,6 +134,38 @@ export const DEFAULT_CATEGORY_BUDGETS: Record<
   entertainment: 600_000,
   health: 1_000_000,
 }
+
+export const DEFAULT_RECURRING_ITEMS: RecurringItem[] = [
+  {
+    id: 'rec-salary',
+    title: 'Lương hàng tháng',
+    amount: 18_500_000,
+    type: 'income',
+    category: 'salary',
+    dayOfMonth: 1,
+    note: 'Chuyển khoản công ty',
+    active: true,
+  },
+  {
+    id: 'rec-rent',
+    title: 'Tiền thuê nhà & điện nước',
+    amount: 4_800_000,
+    type: 'expense',
+    category: 'housing',
+    dayOfMonth: 2,
+    note: 'Bao gồm phí quản lý và internet',
+    active: true,
+  },
+  {
+    id: 'rec-gym',
+    title: 'Gói tập gym hàng tháng',
+    amount: 450_000,
+    type: 'expense',
+    category: 'health',
+    dayOfMonth: 5,
+    active: false,
+  },
+]
 
 export interface MonthlyCashflowPoint {
   monthKey: string

@@ -22,3 +22,14 @@ export function formatShortDate(dateStr: string): string {
   if (!year || !month || !day) return dateStr
   return `${day}/${month}/${year}`
 }
+
+export function sanitizeAmountDigits(raw: string): string {
+  const digits = raw.replace(/\D/g, '').slice(0, 12)
+  return digits.replace(/^0+(?=\d)/, '')
+}
+
+export function formatAmountWithCommas(rawDigits: string): string {
+  const clean = sanitizeAmountDigits(rawDigits)
+  if (!clean) return ''
+  return clean.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+}
