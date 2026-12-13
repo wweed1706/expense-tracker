@@ -65,15 +65,15 @@ export function Sidebar({
       {/* Desktop Sticky Floating Icon Dock (62px, 31px radius) */}
       <aside
         aria-label="Điều hướng chính"
-        className="claret-dock sticky top-5 hidden w-[62px] shrink-0 flex-col items-center justify-between self-stretch rounded-[31px] px-2 py-4 text-[var(--on-dock)] lg:flex"
+        className="claret-dock sticky top-5 hidden h-[calc(100dvh-2.5rem)] max-h-[calc(100dvh-2.5rem)] w-[62px] shrink-0 flex-col items-center justify-between self-start rounded-[31px] px-2 py-3 text-[var(--on-dock)] lg:flex"
       >
-        <div className="flex flex-col items-center gap-4">
+        <div className="flex flex-col items-center gap-3">
           <button
             type="button"
             onClick={() => handleNavClick('overview')}
             title="ExpenseFlow · Tổng quan"
             aria-label="ExpenseFlow"
-            className="h-11 w-11 overflow-hidden rounded-[13px] shadow-md shadow-black/35 transition hover:scale-105"
+            className="h-10 w-10 overflow-hidden rounded-[12px] shadow-md shadow-black/35 transition hover:scale-105"
           >
             <img
               src="/icon-192.png"
@@ -82,7 +82,7 @@ export function Sidebar({
             />
           </button>
 
-          <nav className="flex flex-col items-center gap-2">
+          <nav className="flex flex-col items-center gap-1.5">
             {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
               const active = activeTab === id
               return (
@@ -93,7 +93,7 @@ export function Sidebar({
                   title={label}
                   aria-label={label}
                   aria-current={active ? 'page' : undefined}
-                  className={`group relative flex h-11 w-11 items-center justify-center rounded-full transition-all duration-200 ${
+                  className={`group relative flex h-10 w-10 items-center justify-center rounded-full transition-all duration-200 ${
                     active
                       ? 'bg-[var(--dock-disc)] text-[var(--on-disc)] shadow-[0_0_20px_rgba(255,246,248,0.42)]'
                       : 'text-[var(--on-dock)]/75 hover:bg-white/12 hover:text-white'
@@ -109,13 +109,13 @@ export function Sidebar({
           </nav>
         </div>
 
-        <div className="flex flex-col items-center gap-2 border-t border-white/15 pt-3">
+        <div className="flex flex-col items-center gap-1.5 border-t border-white/15 pt-2.5">
           <button
             type="button"
             onClick={onOpenAddModal}
             title="Thêm giao dịch mới"
             aria-label="Thêm giao dịch mới"
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-white/12 text-white transition hover:bg-white/22"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-white/12 text-white transition hover:bg-white/22"
           >
             <Plus className="h-[18px] w-[18px]" />
           </button>
@@ -125,7 +125,7 @@ export function Sidebar({
             onClick={onToggleTheme}
             title={theme === 'dark' ? 'Chuyển sang Light mode' : 'Chuyển sang Dark mode'}
             aria-label={theme === 'dark' ? 'Chuyển sang Light mode' : 'Chuyển sang Dark mode'}
-            className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--on-dock)]/80 transition hover:bg-white/12 hover:text-white"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-[var(--on-dock)]/80 transition hover:bg-white/12 hover:text-white"
           >
             {theme === 'dark' ? (
               <Sun className="h-[18px] w-[18px]" />
@@ -139,7 +139,7 @@ export function Sidebar({
             onClick={onSignOut}
             title="Đăng xuất"
             aria-label="Đăng xuất"
-            className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--on-dock)]/75 transition hover:bg-white/12 hover:text-[#ff9bb5]"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-[var(--on-dock)]/75 transition hover:bg-white/12 hover:text-[#ff9bb5]"
           >
             <LogOut className="h-[18px] w-[18px]" />
           </button>
