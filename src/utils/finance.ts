@@ -1,5 +1,5 @@
 import type { MonthlyCashflowPoint } from '../data/mockData'
-import type { Transaction } from '../types/transaction'
+import type { Transaction, Wallet } from '../types/transaction'
 
 export interface FinanceSummary {
   balance: number
@@ -8,6 +8,14 @@ export interface FinanceSummary {
   incomeCount: number
   expenseCount: number
   savingsRate: number
+}
+
+export interface WalletBalanceSummary {
+  wallet: Wallet
+  currentBalance: number
+  totalIn: number
+  totalOut: number
+  transactionCount: number
 }
 
 export function getMonthKey(date: Date): string {
@@ -21,6 +29,8 @@ export function summarizeTransactions(list: Transaction[]): FinanceSummary {
   let expenseCount = 0
 
   for (const tx of list) {
+    // Internal transfers do not count toward real income or expense
+    if (tx.type === 'transfer') continue
     if (tx.type === 'income') {
       totalIncome += tx.amount
       incomeCount += 1
@@ -64,6 +74,7 @@ export function buildSixMonthCashflow(
     let expense = 0
 
     for (const tx of transactions) {
+      if (tx.type === 'transfer') continue
       if (!tx.date.startsWith(key)) continue
       if (tx.type === 'income') income += tx.amount
       else expense += tx.amount
@@ -79,4 +90,57 @@ export function buildSixMonthCashflow(
   }
 
   return points
+}
+
+export function computeWalletBalances(
+  wallets: Wallet[],
+  transactions: Transaction[],
+): {
+  items: WalletBalanceSummary[]
+  byId: Record<string, WalletBalanceSummary>
+  totalNetWorth: number
+} {
+  const defaultWalletId =
+    wallets.find((w) => w.isDefault)?.id ?? wallets[0]?.id
+
+  const map: Record<string, WalletBalanceSummary> = {}
+  for (const wallet of wallets) {
+    map[wallet.id] = {
+      wallet,
+      currentBalance: wallet.initialBalance,
+      totalIn: 0,
+      totalOut: 0,
+      transactionCount: 0,
+    }
+  }
+
+  for (const tx of transactions) {
+    const sourceId = tx.walletId && map[tx.walletId] ? tx.walletId : defaultWalletId
+    if (!sourceId || !map[sourceId]) continue
+
+    if (tx.type === 'income') {
+      map[sourceId].currentBalance += tx.amount
+      map[sourceId].totalIn += tx.amount
+      map[sourceId].transactionCount += 1
+    } else if (tx.type === 'expense') {
+      map[sourceId].currentBalance -= tx.amount
+      map[sourceId].totalOut += tx.amount
+      map[sourceId].transactionCount += 1
+    } else if (tx.type === 'transfer') {
+      map[sourceId].currentBalance -= tx.amount
+      map[sourceId].totalOut += tx.amount
+      map[sourceId].transactionCount += 1
+
+      if (tx.toWalletId && map[tx.toWalletId] && tx.toWalletId !== sourceId) {
+        map[tx.toWalletId].currentBalance += tx.amount
+        map[tx.toWalletId].totalIn += tx.amount
+        map[tx.toWalletId].transactionCount += 1
+      }
+    }
+  }
+
+  const items = wallets.map((w) => map[w.id])
+  const totalNetWorth = items.reduce((sum, item) => sum + item.currentBalance, 0)
+
+  return { items, byId: map, totalNetWorth }
 }

@@ -5,7 +5,59 @@ import type {
   RecurringItem,
   SavingsGoal,
   Transaction,
+  Wallet,
+  WalletType,
 } from '../types/transaction'
+
+export const WALLET_TYPE_META: Record<
+  WalletType,
+  { label: string; defaultColor: string; defaultIcon: Wallet['icon'] }
+> = {
+  cash: { label: 'Tiền mặt', defaultColor: '#1f9355', defaultIcon: 'wallet' },
+  bank: { label: 'Ngân hàng', defaultColor: '#2a6fd6', defaultIcon: 'landmark' },
+  ewallet: { label: 'Ví điện tử', defaultColor: '#a32048', defaultIcon: 'smartphone' },
+  credit: { label: 'Thẻ tín dụng', defaultColor: '#7047cf', defaultIcon: 'credit-card' },
+}
+
+export const DEFAULT_WALLETS: Wallet[] = [
+  {
+    id: 'wallet-bank',
+    name: 'Ngân hàng chính',
+    type: 'bank',
+    initialBalance: 15_000_000,
+    color: '#2a6fd6',
+    icon: 'landmark',
+    isDefault: true,
+  },
+  {
+    id: 'wallet-cash',
+    name: 'Tiền mặt',
+    type: 'cash',
+    initialBalance: 2_500_000,
+    color: '#1f9355',
+    icon: 'wallet',
+  },
+  {
+    id: 'wallet-momo',
+    name: 'Ví MoMo',
+    type: 'ewallet',
+    initialBalance: 1_800_000,
+    color: '#a32048',
+    icon: 'smartphone',
+  },
+  {
+    id: 'wallet-credit',
+    name: 'Thẻ tín dụng',
+    type: 'credit',
+    initialBalance: 0,
+    color: '#7047cf',
+    icon: 'credit-card',
+  },
+]
+
+export function getDefaultWalletId(wallets: Wallet[]): string {
+  return wallets.find((w) => w.isDefault)?.id ?? wallets[0]?.id ?? 'wallet-bank'
+}
 
 export const DEFAULT_CATEGORIES: CategoryMeta[] = [
   {
@@ -143,6 +195,7 @@ export const DEFAULT_RECURRING_ITEMS: RecurringItem[] = [
     amount: 18_500_000,
     type: 'income',
     category: 'salary',
+    walletId: 'wallet-bank',
     dayOfMonth: 1,
     note: 'Chuyển khoản công ty',
     active: true,
@@ -153,6 +206,7 @@ export const DEFAULT_RECURRING_ITEMS: RecurringItem[] = [
     amount: 4_800_000,
     type: 'expense',
     category: 'housing',
+    walletId: 'wallet-bank',
     dayOfMonth: 2,
     note: 'Bao gồm phí quản lý và internet',
     active: true,
@@ -163,6 +217,7 @@ export const DEFAULT_RECURRING_ITEMS: RecurringItem[] = [
     amount: 450_000,
     type: 'expense',
     category: 'health',
+    walletId: 'wallet-momo',
     dayOfMonth: 5,
     active: false,
   },
@@ -222,6 +277,7 @@ export function createInitialTransactions(): Transaction[] {
       amount: 18_500_000,
       type: 'income',
       category: 'salary',
+      walletId: 'wallet-bank',
       date: buildDateInMonth(now, 0, 1),
       note: 'Chuyển khoản công ty',
     },
@@ -231,8 +287,20 @@ export function createInitialTransactions(): Transaction[] {
       amount: 4_800_000,
       type: 'expense',
       category: 'housing',
+      walletId: 'wallet-bank',
       date: buildDateInMonth(now, 0, 2),
       note: 'Bao gồm phí quản lý và internet',
+    },
+    {
+      id: 'tx-cur-transfer-1',
+      title: 'Nạp tiền vào Ví MoMo',
+      amount: 2_000_000,
+      type: 'transfer',
+      category: 'transfer',
+      walletId: 'wallet-bank',
+      toWalletId: 'wallet-momo',
+      date: buildDateInMonth(now, 0, 3),
+      note: 'Chuyển khoản nội bộ dùng ăn uống & sinh hoạt',
     },
     {
       id: 'tx-cur-3',
@@ -240,6 +308,7 @@ export function createInitialTransactions(): Transaction[] {
       amount: 920_000,
       type: 'expense',
       category: 'food',
+      walletId: 'wallet-momo',
       date: buildDateInMonth(now, 0, 4),
       note: 'Thực phẩm tươi và đồ gia dụng',
     },
@@ -249,6 +318,7 @@ export function createInitialTransactions(): Transaction[] {
       amount: 3_500_000,
       type: 'income',
       category: 'freelance',
+      walletId: 'wallet-bank',
       date: buildDateInMonth(now, 0, 5),
       note: 'Thanh toán đợt cuối',
     },
@@ -258,6 +328,7 @@ export function createInitialTransactions(): Transaction[] {
       amount: 350_000,
       type: 'expense',
       category: 'transport',
+      walletId: 'wallet-cash',
       date: buildDateInMonth(now, 0, 6),
     },
     {
@@ -266,6 +337,7 @@ export function createInitialTransactions(): Transaction[] {
       amount: 245_000,
       type: 'expense',
       category: 'food',
+      walletId: 'wallet-momo',
       date: buildDateInMonth(now, 0, 8),
     },
     {
@@ -274,6 +346,7 @@ export function createInitialTransactions(): Transaction[] {
       amount: 1_450_000,
       type: 'expense',
       category: 'shopping',
+      walletId: 'wallet-credit',
       date: buildDateInMonth(now, 0, 9),
       note: 'Nâng cấp góc làm việc',
     },
@@ -283,6 +356,7 @@ export function createInitialTransactions(): Transaction[] {
       amount: 260_000,
       type: 'expense',
       category: 'entertainment',
+      walletId: 'wallet-momo',
       date: buildDateInMonth(now, 0, 10),
     },
     {
@@ -291,6 +365,7 @@ export function createInitialTransactions(): Transaction[] {
       amount: 600_000,
       type: 'expense',
       category: 'health',
+      walletId: 'wallet-bank',
       date: buildDateInMonth(now, 0, 11),
     },
   ]
@@ -310,6 +385,7 @@ export function createInitialTransactions(): Transaction[] {
       amount: snap.salary,
       type: 'income',
       category: 'salary',
+      walletId: 'wallet-bank',
       date: buildDateInMonth(now, snap.offset, 1),
     },
     {
@@ -318,6 +394,7 @@ export function createInitialTransactions(): Transaction[] {
       amount: snap.freelance,
       type: 'income',
       category: 'freelance',
+      walletId: 'wallet-bank',
       date: buildDateInMonth(now, snap.offset, 14),
     },
     {
@@ -326,6 +403,7 @@ export function createInitialTransactions(): Transaction[] {
       amount: snap.housing,
       type: 'expense',
       category: 'housing',
+      walletId: 'wallet-bank',
       date: buildDateInMonth(now, snap.offset, 3),
     },
     {
@@ -334,6 +412,7 @@ export function createInitialTransactions(): Transaction[] {
       amount: snap.food,
       type: 'expense',
       category: 'food',
+      walletId: 'wallet-momo',
       date: buildDateInMonth(now, snap.offset, 12),
     },
     {
@@ -342,6 +421,7 @@ export function createInitialTransactions(): Transaction[] {
       amount: snap.shopping,
       type: 'expense',
       category: 'shopping',
+      walletId: 'wallet-credit',
       date: buildDateInMonth(now, snap.offset, 19),
     },
     {
@@ -350,6 +430,7 @@ export function createInitialTransactions(): Transaction[] {
       amount: snap.transport,
       type: 'expense',
       category: 'transport',
+      walletId: 'wallet-cash',
       date: buildDateInMonth(now, snap.offset, 22),
     },
   ])

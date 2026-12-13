@@ -1,10 +1,12 @@
-import { X } from 'lucide-react'
+import { ArrowRight, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { getDefaultWalletId } from '../data/mockData'
 import type {
   CategoryId,
   CategoryMeta,
   Transaction,
   TransactionType,
+  Wallet,
 } from '../types/transaction'
 import { CategoryIcon } from './CategoryIcon'
 import { CurrencyInput } from './CurrencyInput'
@@ -12,7 +14,10 @@ import { CurrencyInput } from './CurrencyInput'
 interface AddTransactionModalProps {
   isOpen: boolean
   categories: CategoryMeta[]
+  wallets: Wallet[]
   editingTransaction?: Transaction | null
+  initialType?: TransactionType
+  initialWalletId?: string
   defaultDate?: string
   onClose: () => void
   onSave: (transaction: Omit<Transaction, 'id'>, editingId?: string) => void
@@ -21,14 +26,21 @@ interface AddTransactionModalProps {
 export function AddTransactionModal({
   isOpen,
   categories,
+  wallets,
   editingTransaction,
+  initialType,
+  initialWalletId,
   defaultDate,
   onClose,
   onSave,
 }: AddTransactionModalProps) {
+  const defaultWalletId = initialWalletId ?? getDefaultWalletId(wallets)
+  const fallbackDestWalletId =
+    wallets.find((w) => w.id !== defaultWalletId)?.id ?? defaultWalletId
   const firstExpense = categories.find((c) => c.type === 'expense')
+
   const [type, setType] = useState<TransactionType>(
-    () => editingTransaction?.type ?? 'expense',
+    () => editingTransaction?.type ?? initialType ?? 'expense',
   )
   const [title, setTitle] = useState(() => editingTransaction?.title ?? '')
   const [amount, setAmount] = useState(() =>
@@ -37,6 +49,12 @@ export function AddTransactionModal({
   const [category, setCategory] = useState<CategoryId>(
     () => editingTransaction?.category ?? firstExpense?.id ?? 'other',
   )
+  const [walletId, setWalletId] = useState<string>(
+    () => editingTransaction?.walletId ?? defaultWalletId,
+  )
+  const [toWalletId, setToWalletId] = useState<string>(
+    () => editingTransaction?.toWalletId ?? fallbackDestWalletId,
+  )
   const [date, setDate] = useState(
     () =>
       editingTransaction?.date ??
@@ -44,6 +62,7 @@ export function AddTransactionModal({
       new Date().toISOString().slice(0, 10),
   )
   const [note, setNote] = useState(() => editingTransaction?.note ?? '')
+  const [validationError, setValidationError] = useState<string | null>(null)
   const dialogRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -52,7 +71,6 @@ export function AddTransactionModal({
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
 
-    // Focus the first text/number input inside the modal for fast keyboard entry
     const firstInput = dialogRef.current?.querySelector<HTMLInputElement>('input')
     firstInput?.focus()
 
@@ -70,18 +88,64 @@ export function AddTransactionModal({
   if (!isOpen) return null
 
   const isEditing = Boolean(editingTransaction)
+  const isTransfer = type === 'transfer'
   const availableCategories = categories.filter((c) => c.type === type)
 
   const handleTypeChange = (nextType: TransactionType) => {
     setType(nextType)
+    setValidationError(null)
+    if (nextType === 'transfer') {
+      if (toWalletId === walletId) {
+        const other = wallets.find((w) => w.id !== walletId)
+        if (other) setToWalletId(other.id)
+      }
+      return
+    }
     const firstCat = categories.find((c) => c.type === nextType)
     if (firstCat) setCategory(firstCat.id)
   }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
+    setValidationError(null)
     const parsedAmount = Number(amount)
-    if (!title.trim() || !parsedAmount || parsedAmount <= 0) return
+    if (!parsedAmount || parsedAmount <= 0) {
+      setValidationError('Vui lòng nhập số tiền lớn hơn 0.')
+      return
+    }
+
+    if (isTransfer) {
+      if (wallets.length < 2) {
+        setValidationError('Cần ít nhất 2 ví để thực hiện chuyển tiền.')
+        return
+      }
+      if (walletId === toWalletId) {
+        setValidationError('Ví nguồn và ví nhận phải khác nhau.')
+        return
+      }
+      const fromName = wallets.find((w) => w.id === walletId)?.name ?? 'Ví nguồn'
+      const toName = wallets.find((w) => w.id === toWalletId)?.name ?? 'Ví nhận'
+      onSave(
+        {
+          title: title.trim() || `Chuyển tiền: ${fromName} → ${toName}`,
+          amount: parsedAmount,
+          type: 'transfer',
+          category: 'transfer',
+          walletId,
+          toWalletId,
+          date,
+          note: note.trim() || undefined,
+        },
+        editingTransaction?.id,
+      )
+      onClose()
+      return
+    }
+
+    if (!title.trim()) {
+      setValidationError('Vui lòng nhập tiêu đề giao dịch.')
+      return
+    }
 
     onSave(
       {
@@ -89,6 +153,7 @@ export function AddTransactionModal({
         amount: parsedAmount,
         type,
         category,
+        walletId,
         date,
         note: note.trim() || undefined,
       },
@@ -110,16 +175,16 @@ export function AddTransactionModal({
     >
       <div
         ref={dialogRef}
-        className="claret-modal claret-modal-enter w-full max-w-md rounded-[30px] p-6"
+        className="claret-modal claret-modal-enter max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-[30px] p-6"
       >
         <div className="flex items-center justify-between">
           <h2
             id="transaction-modal-title"
             className="text-[22px] font-medium tracking-[-0.4px] text-[var(--ink)]"
           >
-            {isEditing ? 'Chỉnh sửa' : 'Thêm'}{' '}
+            {isEditing ? 'Chỉnh sửa' : isTransfer ? 'Chuyển' : 'Thêm'}{' '}
             <em className="font-serif-accent text-[1.1em] text-[var(--brand)]">
-              giao dịch
+              {isTransfer ? 'giữa ví' : 'giao dịch'}
             </em>
           </h2>
           <button
@@ -133,11 +198,11 @@ export function AddTransactionModal({
         </div>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          <div className="grid grid-cols-2 gap-1.5 rounded-full border border-[var(--line)] bg-[var(--soft)] p-1">
+          <div className="grid grid-cols-3 gap-1 rounded-full border border-[var(--line)] bg-[var(--soft)] p-1">
             <button
               type="button"
               onClick={() => handleTypeChange('expense')}
-              className={`rounded-full py-2 text-sm font-medium transition ${
+              className={`rounded-full py-2 text-xs font-semibold transition sm:text-sm ${
                 type === 'expense'
                   ? 'bg-[var(--brand)] text-white shadow-xs'
                   : 'text-[var(--muted)] hover:text-[var(--ink)]'
@@ -148,13 +213,24 @@ export function AddTransactionModal({
             <button
               type="button"
               onClick={() => handleTypeChange('income')}
-              className={`rounded-full py-2 text-sm font-medium transition ${
+              className={`rounded-full py-2 text-xs font-semibold transition sm:text-sm ${
                 type === 'income'
                   ? 'bg-[var(--green)] text-white shadow-xs'
                   : 'text-[var(--muted)] hover:text-[var(--ink)]'
               }`}
             >
               Thu nhập
+            </button>
+            <button
+              type="button"
+              onClick={() => handleTypeChange('transfer')}
+              className={`rounded-full py-2 text-xs font-semibold transition sm:text-sm ${
+                type === 'transfer'
+                  ? 'bg-[var(--blue)] text-white shadow-xs'
+                  : 'text-[var(--muted)] hover:text-[var(--ink)]'
+              }`}
+            >
+              Chuyển ví
             </button>
           </div>
 
@@ -174,45 +250,112 @@ export function AddTransactionModal({
             </div>
           </div>
 
+          {/* Wallet Selection */}
+          {isTransfer ? (
+            <div className="grid grid-cols-1 items-end gap-2 sm:grid-cols-[1fr_auto_1fr]">
+              <div>
+                <label className="block text-xs font-medium text-[var(--muted)]">
+                  Từ ví (nguồn)
+                </label>
+                <select
+                  value={walletId}
+                  onChange={(e) => setWalletId(e.target.value)}
+                  aria-label="Ví nguồn"
+                  className="mt-1.5 h-10 w-full rounded-[18px] border border-[var(--line-2)] bg-[var(--soft)] px-3 text-xs font-medium text-[var(--ink)] focus:border-[var(--brand)] focus:outline-none"
+                >
+                  {wallets.map((w) => (
+                    <option key={w.id} value={w.id} className="bg-[var(--card-solid)]">
+                      {w.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="hidden h-10 items-center justify-center text-[var(--muted)] sm:flex">
+                <ArrowRight className="h-4 w-4" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[var(--muted)]">
+                  Đến ví (nhận)
+                </label>
+                <select
+                  value={toWalletId}
+                  onChange={(e) => setToWalletId(e.target.value)}
+                  aria-label="Ví nhận"
+                  className="mt-1.5 h-10 w-full rounded-[18px] border border-[var(--line-2)] bg-[var(--soft)] px-3 text-xs font-medium text-[var(--ink)] focus:border-[var(--brand)] focus:outline-none"
+                >
+                  {wallets.map((w) => (
+                    <option key={w.id} value={w.id} className="bg-[var(--card-solid)]">
+                      {w.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <label className="block text-xs font-medium text-[var(--muted)]">
+                Ví / Tài khoản nguồn
+              </label>
+              <select
+                value={walletId}
+                onChange={(e) => setWalletId(e.target.value)}
+                aria-label="Chọn ví"
+                className="mt-1.5 h-10 w-full rounded-[20px] border border-[var(--line-2)] bg-[var(--soft)] px-3.5 text-sm text-[var(--ink)] focus:border-[var(--brand)] focus:outline-none"
+              >
+                {wallets.map((w) => (
+                  <option key={w.id} value={w.id} className="bg-[var(--card-solid)]">
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div>
             <label className="block text-xs font-medium text-[var(--muted)]">
-              Tiêu đề
+              {isTransfer ? 'Mô tả (tùy chọn — để trống sẽ tự đặt)' : 'Tiêu đề'}
             </label>
             <input
               type="text"
-              required
+              required={!isTransfer}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Ví dụ: Ăn trưa, Tiền điện..."
+              placeholder={
+                isTransfer
+                  ? 'Ví dụ: Nạp tiền vào MoMo...'
+                  : 'Ví dụ: Ăn trưa, Tiền điện...'
+              }
               className="mt-1.5 w-full rounded-[20px] border border-[var(--line-2)] bg-[var(--soft)] px-4 py-2.5 text-sm text-[var(--ink)] placeholder:text-[var(--faint)] focus:border-[var(--brand)] focus:outline-none"
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-[var(--muted)]">
-              Danh mục
-            </label>
-            <div className="mt-1.5 grid max-h-40 grid-cols-3 gap-2 overflow-y-auto pr-1">
-              {availableCategories.map((cat) => {
-                const selected = category === cat.id
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setCategory(cat.id)}
-                    className={`flex flex-col items-center gap-1.5 rounded-[18px] border p-2.5 text-xs font-medium transition ${
-                      selected
-                        ? 'border-[var(--brand)] bg-[var(--brand)] text-white'
-                        : 'border-[var(--line)] bg-[var(--soft)] text-[var(--ink-2)] hover:border-[var(--line-2)] hover:bg-[var(--soft-2)]'
-                    }`}
-                  >
-                    <CategoryIcon icon={cat.icon} className="h-4 w-4" />
-                    <span className="max-w-full truncate">{cat.label}</span>
-                  </button>
-                )
-              })}
+          {!isTransfer && (
+            <div>
+              <label className="block text-xs font-medium text-[var(--muted)]">
+                Danh mục
+              </label>
+              <div className="mt-1.5 grid max-h-36 grid-cols-3 gap-2 overflow-y-auto pr-1">
+                {availableCategories.map((cat) => {
+                  const selected = category === cat.id
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setCategory(cat.id)}
+                      className={`flex flex-col items-center gap-1.5 rounded-[18px] border p-2.5 text-xs font-medium transition ${
+                        selected
+                          ? 'border-[var(--brand)] bg-[var(--brand)] text-white'
+                          : 'border-[var(--line)] bg-[var(--soft)] text-[var(--ink-2)] hover:border-[var(--line-2)] hover:bg-[var(--soft-2)]'
+                      }`}
+                    >
+                      <CategoryIcon icon={cat.icon} className="h-4 w-4" />
+                      <span className="max-w-full truncate">{cat.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
@@ -242,6 +385,12 @@ export function AddTransactionModal({
             </div>
           </div>
 
+          {validationError && (
+            <p className="rounded-[14px] bg-[var(--red-bg)] px-3.5 py-2 text-xs font-medium text-[var(--red)]">
+              {validationError}
+            </p>
+          )}
+
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
@@ -252,9 +401,17 @@ export function AddTransactionModal({
             </button>
             <button
               type="submit"
-              className="rounded-full bg-[var(--brand)] px-5 py-2.5 text-sm font-medium text-white shadow-md shadow-[var(--brand)]/25 transition hover:brightness-110"
+              className={`rounded-full px-5 py-2.5 text-sm font-medium text-white shadow-md transition hover:brightness-110 ${
+                isTransfer
+                  ? 'bg-[var(--blue)] shadow-[var(--blue)]/25'
+                  : 'bg-[var(--brand)] shadow-[var(--brand)]/25'
+              }`}
             >
-              {isEditing ? 'Cập nhật' : 'Lưu giao dịch'}
+              {isEditing
+                ? 'Cập nhật'
+                : isTransfer
+                  ? 'Xác nhận chuyển ví'
+                  : 'Lưu giao dịch'}
             </button>
           </div>
         </form>

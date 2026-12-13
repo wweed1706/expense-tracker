@@ -1,0 +1,623 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import {
+  DEFAULT_CATEGORIES,
+  DEFAULT_CATEGORY_BUDGETS,
+  DEFAULT_MONTHLY_BUDGET,
+  DEFAULT_WALLETS,
+  getDefaultWalletId,
+} from '../data/mockData'
+import type {
+  AppBackupData,
+  CategoryId,
+  CategoryMeta,
+  CategoryTransactionType,
+  IconName,
+  RecurringItem,
+  SavingsGoal,
+  Transaction,
+  TransactionType,
+  Wallet,
+  WalletIconName,
+  WalletType,
+} from '../types/transaction'
+
+export interface FinanceState {
+  wallets: Wallet[]
+  transactions: Transaction[]
+  monthlyBudget: number
+  categoryBudgets: Record<string, number>
+  categories: CategoryMeta[]
+  recurringItems: RecurringItem[]
+  savingsGoals: SavingsGoal[]
+}
+
+export function createEmptyFinanceState(): FinanceState {
+  return {
+    wallets: DEFAULT_WALLETS.map((w) => ({ ...w })),
+    transactions: [],
+    monthlyBudget: DEFAULT_MONTHLY_BUDGET,
+    categoryBudgets: { ...DEFAULT_CATEGORY_BUDGETS },
+    categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })),
+    recurringItems: [],
+    savingsGoals: [],
+  }
+}
+
+// --- Row Mappers (DB snake_case <-> App camelCase) ---
+
+interface WalletRow {
+  id: string
+  user_id: string
+  name: string
+  type: WalletType
+  initial_balance: number
+  color: string
+  icon: WalletIconName
+  is_default: boolean
+}
+
+interface CategoryRow {
+  id: string
+  user_id: string
+  label: string
+  type: CategoryTransactionType
+  color: string
+  icon: IconName
+  is_custom: boolean
+}
+
+interface TransactionRow {
+  id: string
+  user_id: string
+  title: string
+  amount: number
+  type: TransactionType
+  category_id: string
+  wallet_id: string | null
+  to_wallet_id: string | null
+  date: string
+  note: string | null
+}
+
+interface RecurringRow {
+  id: string
+  user_id: string
+  title: string
+  amount: number
+  type: CategoryTransactionType
+  category_id: string
+  wallet_id: string | null
+  day_of_month: number
+  note: string | null
+  active: boolean
+}
+
+interface SavingsGoalRow {
+  id: string
+  user_id: string
+  title: string
+  target_amount: number
+  saved_amount: number
+  color: string
+  deadline: string | null
+}
+
+interface UserSettingsRow {
+  user_id: string
+  monthly_budget: number
+  category_budgets: Record<string, number>
+  migrated_from_snapshot: boolean
+  updated_at?: string
+}
+
+const toWallet = (r: WalletRow): Wallet => ({
+  id: r.id,
+  name: r.name,
+  type: r.type,
+  initialBalance: Number(r.initial_balance) || 0,
+  color: r.color,
+  icon: r.icon,
+  isDefault: r.is_default,
+})
+
+const toWalletRow = (userId: string, w: Wallet): WalletRow => ({
+  id: w.id,
+  user_id: userId,
+  name: w.name,
+  type: w.type,
+  initial_balance: Math.round(w.initialBalance),
+  color: w.color,
+  icon: w.icon,
+  is_default: Boolean(w.isDefault),
+})
+
+const toCategory = (r: CategoryRow): CategoryMeta => ({
+  id: r.id,
+  label: r.label,
+  type: r.type,
+  color: r.color,
+  icon: r.icon,
+  isCustom: r.is_custom,
+})
+
+const toCategoryRow = (userId: string, c: CategoryMeta): CategoryRow => ({
+  id: c.id,
+  user_id: userId,
+  label: c.label,
+  type: c.type,
+  color: c.color,
+  icon: c.icon,
+  is_custom: Boolean(c.isCustom),
+})
+
+const toTransaction = (r: TransactionRow): Transaction => ({
+  id: r.id,
+  title: r.title,
+  amount: Number(r.amount) || 0,
+  type: r.type,
+  category: r.category_id,
+  walletId: r.wallet_id ?? undefined,
+  toWalletId: r.to_wallet_id ?? undefined,
+  date: r.date,
+  note: r.note ?? undefined,
+})
+
+const toTransactionRow = (userId: string, tx: Transaction): TransactionRow => ({
+  id: tx.id,
+  user_id: userId,
+  title: tx.title,
+  amount: Math.round(tx.amount),
+  type: tx.type,
+  category_id: tx.category,
+  wallet_id: tx.walletId ?? null,
+  to_wallet_id: tx.toWalletId ?? null,
+  date: tx.date,
+  note: tx.note ?? null,
+})
+
+const toRecurring = (r: RecurringRow): RecurringItem => ({
+  id: r.id,
+  title: r.title,
+  amount: Number(r.amount) || 0,
+  type: r.type,
+  category: r.category_id,
+  walletId: r.wallet_id ?? undefined,
+  dayOfMonth: Number(r.day_of_month) || 1,
+  note: r.note ?? undefined,
+  active: r.active,
+})
+
+const toRecurringRow = (userId: string, item: RecurringItem): RecurringRow => ({
+  id: item.id,
+  user_id: userId,
+  title: item.title,
+  amount: Math.round(item.amount),
+  type: item.type,
+  category_id: item.category,
+  wallet_id: item.walletId ?? null,
+  day_of_month: item.dayOfMonth,
+  note: item.note ?? null,
+  active: item.active,
+})
+
+const toGoal = (r: SavingsGoalRow): SavingsGoal => ({
+  id: r.id,
+  title: r.title,
+  targetAmount: Number(r.target_amount) || 0,
+  savedAmount: Number(r.saved_amount) || 0,
+  color: r.color,
+  deadline: r.deadline ?? undefined,
+})
+
+const toGoalRow = (userId: string, g: SavingsGoal): SavingsGoalRow => ({
+  id: g.id,
+  user_id: userId,
+  title: g.title,
+  target_amount: Math.round(g.targetAmount),
+  saved_amount: Math.round(g.savedAmount),
+  color: g.color,
+  deadline: g.deadline ?? null,
+})
+
+function formatDbError(err: { code?: string; message: string }): string {
+  if (err.code === 'PGRST205' || err.message.includes('schema cache')) {
+    return 'Chưa chạy SQL chuẩn hóa v2 trên Supabase. Hãy chạy file supabase/schema_v2_normalized.sql trong SQL Editor.'
+  }
+  return err.message
+}
+
+// --- Load & Auto-Migration ---
+
+export async function loadOrMigrateFinance(
+  client: SupabaseClient,
+  userId: string,
+): Promise<{ state: FinanceState; updatedAt: string | null; migrated: boolean }> {
+  const [settingsRes, walletsRes, categoriesRes, txRes, recRes, goalsRes] =
+    await Promise.all([
+      client.from('user_settings').select('*').eq('user_id', userId).maybeSingle(),
+      client.from('wallets').select('*').eq('user_id', userId).order('created_at', { ascending: true }),
+      client.from('categories').select('*').eq('user_id', userId).order('created_at', { ascending: true }),
+      client.from('transactions').select('*').eq('user_id', userId).order('date', { ascending: false }),
+      client.from('recurring_items').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
+      client.from('savings_goals').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
+    ])
+
+  const firstErr =
+    settingsRes.error ??
+    walletsRes.error ??
+    categoriesRes.error ??
+    txRes.error ??
+    recRes.error ??
+    goalsRes.error
+
+  if (firstErr) {
+    throw new Error(formatDbError(firstErr))
+  }
+
+  const settings = settingsRes.data as UserSettingsRow | null
+  if (settings) {
+    const wallets = ((walletsRes.data as WalletRow[] | null) ?? []).map(toWallet)
+    const categories = ((categoriesRes.data as CategoryRow[] | null) ?? []).map(toCategory)
+    const transactions = ((txRes.data as TransactionRow[] | null) ?? []).map(toTransaction)
+    const recurringItems = ((recRes.data as RecurringRow[] | null) ?? []).map(toRecurring)
+    const savingsGoals = ((goalsRes.data as SavingsGoalRow[] | null) ?? []).map(toGoal)
+
+    // Ensure at least default wallets & categories exist
+    const ensuredWallets = wallets.length > 0 ? wallets : DEFAULT_WALLETS.map((w) => ({ ...w }))
+    const ensuredCategories =
+      categories.length > 0 ? categories : DEFAULT_CATEGORIES.map((c) => ({ ...c }))
+
+    return {
+      state: {
+        wallets: ensuredWallets,
+        categories: ensuredCategories,
+        transactions,
+        recurringItems,
+        savingsGoals,
+        monthlyBudget: Number(settings.monthly_budget) || DEFAULT_MONTHLY_BUDGET,
+        categoryBudgets:
+          settings.category_budgets && Object.keys(settings.category_budgets).length > 0
+            ? settings.category_budgets
+            : { ...DEFAULT_CATEGORY_BUDGETS },
+      },
+      updatedAt: settings.updated_at ?? null,
+      migrated: false,
+    }
+  }
+
+  // First time on v2 normalized schema: check legacy user_finance_snapshots
+  const legacyRes = await client
+    .from('user_finance_snapshots')
+    .select('payload')
+    .eq('user_id', userId)
+    .maybeSingle()
+
+  const legacyPayload = legacyRes.data?.payload as Partial<AppBackupData> | undefined
+  const base = createEmptyFinanceState()
+  const defaultWalletId = getDefaultWalletId(base.wallets)
+
+  let initialState: FinanceState
+  let migrated = false
+
+  if (legacyPayload) {
+    migrated = true
+    const wallets =
+      Array.isArray(legacyPayload.wallets) && legacyPayload.wallets.length > 0
+        ? legacyPayload.wallets
+        : base.wallets
+    const fallbackWalletId = getDefaultWalletId(wallets)
+    const transactions = Array.isArray(legacyPayload.transactions)
+      ? legacyPayload.transactions.map((tx) => ({
+          ...tx,
+          walletId: tx.walletId ?? fallbackWalletId,
+        }))
+      : []
+
+    initialState = {
+      wallets,
+      transactions,
+      monthlyBudget:
+        typeof legacyPayload.monthlyBudget === 'number' && legacyPayload.monthlyBudget > 0
+          ? legacyPayload.monthlyBudget
+          : base.monthlyBudget,
+      categoryBudgets:
+        legacyPayload.categoryBudgets && Object.keys(legacyPayload.categoryBudgets).length > 0
+          ? legacyPayload.categoryBudgets
+          : base.categoryBudgets,
+      categories:
+        Array.isArray(legacyPayload.categories) && legacyPayload.categories.length > 0
+          ? legacyPayload.categories
+          : base.categories,
+      recurringItems: Array.isArray(legacyPayload.recurringItems)
+        ? legacyPayload.recurringItems.map((r) => ({
+            ...r,
+            walletId: r.walletId ?? fallbackWalletId,
+          }))
+        : [],
+      savingsGoals: Array.isArray(legacyPayload.savingsGoals)
+        ? legacyPayload.savingsGoals
+        : [],
+    }
+  } else {
+    initialState = {
+      ...base,
+      wallets: base.wallets.map((w) => ({
+        ...w,
+        initialBalance: w.id === defaultWalletId ? 0 : 0,
+      })),
+    }
+  }
+
+  await replaceAllUserData(client, userId, initialState, migrated)
+  return {
+    state: initialState,
+    updatedAt: new Date().toISOString(),
+    migrated,
+  }
+}
+
+// --- Row-Level CRUD Operations ---
+
+export async function upsertTransaction(
+  client: SupabaseClient,
+  userId: string,
+  tx: Transaction,
+) {
+  const { error } = await client
+    .from('transactions')
+    .upsert(toTransactionRow(userId, tx), { onConflict: 'user_id,id' })
+  if (error) throw new Error(formatDbError(error))
+}
+
+export async function upsertTransactionsBatch(
+  client: SupabaseClient,
+  userId: string,
+  list: Transaction[],
+) {
+  if (list.length === 0) return
+  const { error } = await client
+    .from('transactions')
+    .upsert(
+      list.map((tx) => toTransactionRow(userId, tx)),
+      { onConflict: 'user_id,id' },
+    )
+  if (error) throw new Error(formatDbError(error))
+}
+
+export async function deleteTransactionById(
+  client: SupabaseClient,
+  userId: string,
+  id: string,
+) {
+  const { error } = await client
+    .from('transactions')
+    .delete()
+    .eq('user_id', userId)
+    .eq('id', id)
+  if (error) throw new Error(formatDbError(error))
+}
+
+export async function clearUserTransactions(client: SupabaseClient, userId: string) {
+  const { error } = await client.from('transactions').delete().eq('user_id', userId)
+  if (error) throw new Error(formatDbError(error))
+}
+
+export async function upsertWallet(
+  client: SupabaseClient,
+  userId: string,
+  wallet: Wallet,
+) {
+  const { error } = await client
+    .from('wallets')
+    .upsert(toWalletRow(userId, wallet), { onConflict: 'user_id,id' })
+  if (error) throw new Error(formatDbError(error))
+}
+
+export async function deleteWalletById(
+  client: SupabaseClient,
+  userId: string,
+  walletId: string,
+  fallbackWalletId: string,
+) {
+  // Reassign transactions referencing this wallet to fallbackWalletId
+  const { error: updateErr } = await client
+    .from('transactions')
+    .update({ wallet_id: fallbackWalletId })
+    .eq('user_id', userId)
+    .eq('wallet_id', walletId)
+  if (updateErr) throw new Error(formatDbError(updateErr))
+
+  const { error: updateToErr } = await client
+    .from('transactions')
+    .update({ to_wallet_id: fallbackWalletId })
+    .eq('user_id', userId)
+    .eq('to_wallet_id', walletId)
+  if (updateToErr) throw new Error(formatDbError(updateToErr))
+
+  const { error } = await client
+    .from('wallets')
+    .delete()
+    .eq('user_id', userId)
+    .eq('id', walletId)
+  if (error) throw new Error(formatDbError(error))
+}
+
+export async function upsertCategory(
+  client: SupabaseClient,
+  userId: string,
+  category: CategoryMeta,
+) {
+  const { error } = await client
+    .from('categories')
+    .upsert(toCategoryRow(userId, category), { onConflict: 'user_id,id' })
+  if (error) throw new Error(formatDbError(error))
+}
+
+export async function deleteCategoryById(
+  client: SupabaseClient,
+  userId: string,
+  categoryId: CategoryId,
+) {
+  const { error: reassignErr } = await client
+    .from('transactions')
+    .update({ category_id: 'other' })
+    .eq('user_id', userId)
+    .eq('category_id', categoryId)
+  if (reassignErr) throw new Error(formatDbError(reassignErr))
+
+  const { error } = await client
+    .from('categories')
+    .delete()
+    .eq('user_id', userId)
+    .eq('id', categoryId)
+  if (error) throw new Error(formatDbError(error))
+}
+
+export async function upsertRecurringItem(
+  client: SupabaseClient,
+  userId: string,
+  item: RecurringItem,
+) {
+  const { error } = await client
+    .from('recurring_items')
+    .upsert(toRecurringRow(userId, item), { onConflict: 'user_id,id' })
+  if (error) throw new Error(formatDbError(error))
+}
+
+export async function deleteRecurringById(
+  client: SupabaseClient,
+  userId: string,
+  id: string,
+) {
+  const { error } = await client
+    .from('recurring_items')
+    .delete()
+    .eq('user_id', userId)
+    .eq('id', id)
+  if (error) throw new Error(formatDbError(error))
+}
+
+export async function upsertSavingsGoal(
+  client: SupabaseClient,
+  userId: string,
+  goal: SavingsGoal,
+) {
+  const { error } = await client
+    .from('savings_goals')
+    .upsert(toGoalRow(userId, goal), { onConflict: 'user_id,id' })
+  if (error) throw new Error(formatDbError(error))
+}
+
+export async function deleteSavingsGoalById(
+  client: SupabaseClient,
+  userId: string,
+  id: string,
+) {
+  const { error } = await client
+    .from('savings_goals')
+    .delete()
+    .eq('user_id', userId)
+    .eq('id', id)
+  if (error) throw new Error(formatDbError(error))
+}
+
+export async function upsertUserSettings(
+  client: SupabaseClient,
+  userId: string,
+  monthlyBudget: number,
+  categoryBudgets: Record<string, number>,
+  migratedFromSnapshot = false,
+) {
+  const { error } = await client.from('user_settings').upsert(
+    {
+      user_id: userId,
+      monthly_budget: Math.round(monthlyBudget),
+      category_budgets: categoryBudgets,
+      migrated_from_snapshot: migratedFromSnapshot,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'user_id' },
+  )
+  if (error) throw new Error(formatDbError(error))
+}
+
+export async function replaceAllUserData(
+  client: SupabaseClient,
+  userId: string,
+  nextState: FinanceState,
+  migratedFromSnapshot = false,
+) {
+  // Clear existing rows for clean replacement (used for Import JSON / Sample Data / Migration)
+  await Promise.all([
+    client.from('transactions').delete().eq('user_id', userId),
+    client.from('wallets').delete().eq('user_id', userId),
+    client.from('categories').delete().eq('user_id', userId),
+    client.from('recurring_items').delete().eq('user_id', userId),
+    client.from('savings_goals').delete().eq('user_id', userId),
+  ])
+
+  const ops: PromiseLike<{ error: { code?: string; message: string } | null }>[] = [
+    client.from('user_settings').upsert(
+      {
+        user_id: userId,
+        monthly_budget: Math.round(nextState.monthlyBudget),
+        category_budgets: nextState.categoryBudgets,
+        migrated_from_snapshot: migratedFromSnapshot,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id' },
+    ),
+  ]
+
+  if (nextState.wallets.length > 0) {
+    ops.push(
+      client
+        .from('wallets')
+        .upsert(nextState.wallets.map((w) => toWalletRow(userId, w)), {
+          onConflict: 'user_id,id',
+        }),
+    )
+  }
+  if (nextState.categories.length > 0) {
+    ops.push(
+      client
+        .from('categories')
+        .upsert(nextState.categories.map((c) => toCategoryRow(userId, c)), {
+          onConflict: 'user_id,id',
+        }),
+    )
+  }
+  if (nextState.transactions.length > 0) {
+    ops.push(
+      client
+        .from('transactions')
+        .upsert(nextState.transactions.map((t) => toTransactionRow(userId, t)), {
+          onConflict: 'user_id,id',
+        }),
+    )
+  }
+  if (nextState.recurringItems.length > 0) {
+    ops.push(
+      client
+        .from('recurring_items')
+        .upsert(nextState.recurringItems.map((r) => toRecurringRow(userId, r)), {
+          onConflict: 'user_id,id',
+        }),
+    )
+  }
+  if (nextState.savingsGoals.length > 0) {
+    ops.push(
+      client
+        .from('savings_goals')
+        .upsert(nextState.savingsGoals.map((g) => toGoalRow(userId, g)), {
+          onConflict: 'user_id,id',
+        }),
+    )
+  }
+
+  const results = await Promise.all(ops)
+  const failed = results.find((r) => r.error)
+  if (failed?.error) {
+    throw new Error(formatDbError(failed.error))
+  }
+}

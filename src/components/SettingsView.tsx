@@ -18,9 +18,9 @@ import {
 import type {
   CategoryId,
   CategoryMeta,
+  CategoryTransactionType,
   IconName,
   RecurringItem,
-  TransactionType,
 } from '../types/transaction'
 import { formatCurrency } from '../utils/format'
 import { CategoryIcon } from './CategoryIcon'
@@ -89,20 +89,20 @@ export function SettingsView({
   // Recurring form state
   const [recTitle, setRecTitle] = useState('')
   const [recAmount, setRecAmount] = useState('')
-  const [recType, setRecType] = useState<TransactionType>('expense')
+  const [recType, setRecType] = useState<CategoryTransactionType>('expense')
   const [recCategory, setRecCategory] = useState<CategoryId>('housing')
   const [recDay, setRecDay] = useState('1')
 
   // Custom category form state
   const [catLabel, setCatLabel] = useState('')
-  const [catType, setCatType] = useState<TransactionType>('expense')
+  const [catType, setCatType] = useState<CategoryTransactionType>('expense')
   const [catColor, setCatColor] = useState(COLOR_PRESETS[0])
   const [catIcon, setCatIcon] = useState<IconName>('coffee')
 
   const activeRecurringCount = recurringItems.filter((r) => r.active).length
   const recurringCategories = categories.filter((c) => c.type === recType)
 
-  const handleRecTypeChange = (nextType: TransactionType) => {
+  const handleRecTypeChange = (nextType: CategoryTransactionType) => {
     setRecType(nextType)
     const first = categories.find((c) => c.type === nextType)
     if (first) setRecCategory(first.id)
@@ -297,7 +297,7 @@ export function SettingsView({
             </div>
             <select
               value={recType}
-              onChange={(e) => handleRecTypeChange(e.target.value as TransactionType)}
+              onChange={(e) => handleRecTypeChange(e.target.value as CategoryTransactionType)}
               aria-label="Loại giao dịch định kỳ"
               className="h-9 rounded-full border border-[var(--line)] bg-[var(--soft-2)] px-3 text-xs text-[var(--ink)] focus:border-[var(--brand)] focus:outline-none sm:col-span-2"
             >
@@ -549,7 +549,7 @@ export function SettingsView({
               />
               <select
                 value={catType}
-                onChange={(e) => setCatType(e.target.value as TransactionType)}
+                onChange={(e) => setCatType(e.target.value as CategoryTransactionType)}
                 aria-label="Loại danh mục"
                 className="h-9 rounded-full border border-[var(--line)] bg-[var(--soft-2)] px-3 text-xs text-[var(--ink)] focus:border-[var(--brand)] focus:outline-none"
               >

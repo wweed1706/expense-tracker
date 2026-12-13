@@ -29,6 +29,7 @@ interface TopbarProps {
 
 const TAB_HEADINGS: Record<DashboardTab, { lead: string; accent: string }> = {
   overview: { lead: 'Tổng quan', accent: 'tài chính' },
+  wallets: { lead: 'Quản lý', accent: 'ví tiền' },
   transactions: { lead: 'Danh sách', accent: 'giao dịch' },
   budgets: { lead: 'Ngân sách', accent: 'trong tháng' },
   analytics: { lead: 'Báo cáo', accent: 'dòng tiền' },

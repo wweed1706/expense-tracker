@@ -7,9 +7,49 @@ import { SpendingDonutCard } from './components/SpendingDonutCard'
 import { SummaryCards, type PeriodComparison } from './components/SummaryCards'
 import { Topbar } from './components/Topbar'
 import { TransactionList } from './components/TransactionList'
+import { WalletStrip } from './components/WalletStrip'
+import {
+  buildCategoryMap,
+  createInitialTransactions,
+  DEFAULT_CATEGORIES,
+  DEFAULT_CATEGORY_BUDGETS,
+  DEFAULT_MONTHLY_BUDGET,
+  DEFAULT_RECURRING_ITEMS,
+  DEFAULT_SAVINGS_GOALS,
+  DEFAULT_WALLETS,
+  getDefaultWalletId,
+  type MonthlyCashflowPoint,
+} from './data/mockData'
+import { usePwaInstall } from './hooks/usePwaInstall'
+import { useSupabaseFinance } from './hooks/useSupabaseFinance'
+import { useTheme } from './hooks/useTheme'
+import type {
+  CategoryId,
+  CategoryMeta,
+  RecurringItem,
+  SavingsGoal,
+  Transaction,
+  TransactionType,
+  Wallet,
+} from './types/transaction'
+import {
+  exportAppBackupToJson,
+  exportTransactionsToCsv,
+  parseBackupJson,
+} from './utils/backup'
+import {
+  buildSixMonthCashflow,
+  calcPctDelta,
+  computeWalletBalances,
+  getMonthKey,
+  summarizeTransactions,
+} from './utils/finance'
 
 const AuthScreen = lazy(() =>
   import('./components/AuthScreen').then((m) => ({ default: m.AuthScreen })),
+)
+const WalletsView = lazy(() =>
+  import('./components/WalletsView').then((m) => ({ default: m.WalletsView })),
 )
 const AnalyticsView = lazy(() =>
   import('./components/AnalyticsView').then((m) => ({ default: m.AnalyticsView })),
@@ -36,38 +76,6 @@ function ViewFallback() {
     </div>
   )
 }
-import {
-  buildCategoryMap,
-  createInitialTransactions,
-  DEFAULT_CATEGORIES,
-  DEFAULT_CATEGORY_BUDGETS,
-  DEFAULT_MONTHLY_BUDGET,
-  DEFAULT_RECURRING_ITEMS,
-  DEFAULT_SAVINGS_GOALS,
-  type MonthlyCashflowPoint,
-} from './data/mockData'
-import { usePwaInstall } from './hooks/usePwaInstall'
-import { useSupabaseFinance } from './hooks/useSupabaseFinance'
-import { useTheme } from './hooks/useTheme'
-import type {
-  CategoryId,
-  CategoryMeta,
-  RecurringItem,
-  SavingsGoal,
-  Transaction,
-  TransactionType,
-} from './types/transaction'
-import {
-  exportAppBackupToJson,
-  exportTransactionsToCsv,
-  parseBackupJson,
-} from './utils/backup'
-import {
-  buildSixMonthCashflow,
-  calcPctDelta,
-  getMonthKey,
-  summarizeTransactions,
-} from './utils/finance'
 
 interface ToastState {
   message: string
@@ -80,6 +88,7 @@ function App() {
   const pwa = usePwaInstall()
 
   const {
+    wallets,
     transactions,
     monthlyBudget,
     categoryBudgets,
@@ -97,10 +106,15 @@ function App() {
   })
   const [filterType, setFilterType] = useState<'all' | TransactionType>('all')
   const [selectedCategory, setSelectedCategory] = useState<'all' | CategoryId>('all')
+  const [selectedWallet, setSelectedWallet] = useState<'all' | string>('all')
   const [searchQuery, setSearchQuery] = useState('')
 
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null)
+  const [modalInitialType, setModalInitialType] = useState<TransactionType>('expense')
+  const [modalInitialWalletId, setModalInitialWalletId] = useState<string | undefined>(
+    undefined,
+  )
   const [toast, setToast] = useState<ToastState | null>(null)
   const toastTimerRef = useRef<number | null>(null)
 
@@ -120,16 +134,17 @@ function App() {
 
   const isDashboardReady = Boolean(cloud.user && cloud.dataReady)
 
-  // Keyboard shortcuts: N = add transaction, 1-5 = switch dashboard tabs
+  // Keyboard shortcuts: N = add transaction, 1-6 = switch dashboard tabs
   useEffect(() => {
     if (!isDashboardReady) return
 
     const tabMap: Record<string, DashboardTab> = {
       '1': 'overview',
-      '2': 'transactions',
-      '3': 'budgets',
-      '4': 'analytics',
-      '5': 'settings',
+      '2': 'wallets',
+      '3': 'transactions',
+      '4': 'budgets',
+      '5': 'analytics',
+      '6': 'settings',
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -148,6 +163,8 @@ function App() {
       if (e.key.toLowerCase() === 'n' && !isModalOpen) {
         e.preventDefault()
         setEditingTransaction(null)
+        setModalInitialType('expense')
+        setModalInitialWalletId(undefined)
         setIsModalOpen(true)
         return
       }
@@ -164,6 +181,19 @@ function App() {
   }, [isDashboardReady, isModalOpen])
 
   const categoryMap = useMemo(() => buildCategoryMap(categories), [categories])
+  const walletMap = useMemo(
+    () =>
+      wallets.reduce<Record<string, Wallet>>((acc, w) => {
+        acc[w.id] = w
+        return acc
+      }, {}),
+    [wallets],
+  )
+  const walletBalances = useMemo(
+    () => computeWalletBalances(wallets, transactions),
+    [wallets, transactions],
+  )
+
   const monthKey = getMonthKey(selectedDate)
   const prevMonthKey = getMonthKey(
     new Date(selectedDate.getFullYear(), selectedDate.getMonth() - 1, 1),
@@ -188,9 +218,16 @@ function App() {
 
   const filteredTransactions = useMemo(() => {
     const query = searchQuery.trim().toLowerCase()
+    const defaultWalletId = getDefaultWalletId(wallets)
     return monthlyTransactions.filter((tx) => {
       if (filterType !== 'all' && tx.type !== filterType) return false
       if (selectedCategory !== 'all' && tx.category !== selectedCategory) return false
+      if (selectedWallet !== 'all') {
+        const txSource = tx.walletId ?? defaultWalletId
+        const matchSource = txSource === selectedWallet
+        const matchDest = tx.type === 'transfer' && tx.toWalletId === selectedWallet
+        if (!matchSource && !matchDest) return false
+      }
       if (query) {
         const matchTitle = tx.title.toLowerCase().includes(query)
         const matchNote = tx.note?.toLowerCase().includes(query) ?? false
@@ -198,7 +235,14 @@ function App() {
       }
       return true
     })
-  }, [monthlyTransactions, filterType, selectedCategory, searchQuery])
+  }, [
+    monthlyTransactions,
+    filterType,
+    selectedCategory,
+    selectedWallet,
+    searchQuery,
+    wallets,
+  ])
 
   const summary = useMemo(
     () => summarizeTransactions(monthlyTransactions),
@@ -210,6 +254,7 @@ function App() {
     let prevExpense = 0
 
     for (const tx of transactions) {
+      if (tx.type === 'transfer') continue
       if (!tx.date.startsWith(prevMonthKey)) continue
       if (tx.type === 'income') prevIncome += tx.amount
       else prevExpense += tx.amount
@@ -246,11 +291,22 @@ function App() {
 
   const handleOpenAddModal = () => {
     setEditingTransaction(null)
+    setModalInitialType('expense')
+    setModalInitialWalletId(undefined)
+    setIsModalOpen(true)
+  }
+
+  const handleOpenTransferModal = (sourceWalletId?: string) => {
+    setEditingTransaction(null)
+    setModalInitialType('transfer')
+    setModalInitialWalletId(sourceWalletId)
     setIsModalOpen(true)
   }
 
   const handleOpenEditModal = (tx: Transaction) => {
     setEditingTransaction(tx)
+    setModalInitialType(tx.type)
+    setModalInitialWalletId(tx.walletId)
     setIsModalOpen(true)
   }
 
@@ -259,12 +315,7 @@ function App() {
     editingId?: string,
   ) => {
     if (editingId) {
-      cloud.updateFinance((prev) => ({
-        ...prev,
-        transactions: prev.transactions.map((tx) =>
-          tx.id === editingId ? { ...data, id: editingId } : tx,
-        ),
-      }))
+      cloud.saveTransaction({ ...data, id: editingId }, true)
       showToast({ message: `Đã cập nhật "${data.title}"` })
       return
     }
@@ -273,21 +324,20 @@ function App() {
       ...data,
       id: `tx-${Date.now()}`,
     }
-    cloud.updateFinance((prev) => ({
-      ...prev,
-      transactions: [created, ...prev.transactions],
-    }))
-    showToast({ message: `Đã thêm "${data.title}"` })
+    cloud.saveTransaction(created, false)
+    showToast({
+      message:
+        data.type === 'transfer'
+          ? `Đã chuyển tiền: "${data.title}"`
+          : `Đã thêm "${data.title}"`,
+    })
   }
 
   const handleDeleteTransaction = (id: string) => {
     const target = transactions.find((tx) => tx.id === id)
     if (!target) return
 
-    cloud.updateFinance((prev) => ({
-      ...prev,
-      transactions: prev.transactions.filter((tx) => tx.id !== id),
-    }))
+    cloud.removeTransaction(id)
     showToast(
       { message: `Đã xóa "${target.title}"`, undoTransaction: target },
       5500,
@@ -297,29 +347,48 @@ function App() {
   const handleUndoDelete = () => {
     if (!toast?.undoTransaction) return
     const restored = toast.undoTransaction
-    cloud.updateFinance((prev) => ({
-      ...prev,
-      transactions: [restored, ...prev.transactions],
-    }))
+    cloud.saveTransaction(restored, false)
     setToast(null)
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
   }
 
+  const handleSaveWallet = (wallet: Wallet, isEdit: boolean) => {
+    cloud.saveWallet(wallet, isEdit)
+    showToast({
+      message: isEdit
+        ? `Đã cập nhật ví "${wallet.name}"`
+        : `Đã tạo ví "${wallet.name}"`,
+    })
+  }
+
+  const handleDeleteWallet = (walletId: string) => {
+    const target = wallets.find((w) => w.id === walletId)
+    if (!target) return
+    const ok = cloud.removeWallet(walletId)
+    if (!ok) {
+      showToast({ message: 'Cần giữ lại ít nhất 1 ví để ghi nhận giao dịch' })
+      return
+    }
+    if (selectedWallet === walletId) setSelectedWallet('all')
+    showToast({
+      message: `Đã xóa ví "${target.name}" (giao dịch cũ được chuyển về ví mặc định)`,
+    })
+  }
+
+  const handleFilterTransactionsByWallet = (walletId: string) => {
+    setSelectedWallet(walletId)
+    setActiveTab('transactions')
+  }
+
   const handleUpdateMonthlyBudget = (nextBudget: number) => {
-    cloud.updateFinance((prev) => ({
-      ...prev,
-      monthlyBudget: nextBudget,
-    }))
+    cloud.saveBudgets(nextBudget, categoryBudgets)
   }
 
   const handleUpdateCategoryBudget = (categoryId: CategoryId, nextLimit: number) => {
-    cloud.updateFinance((prev) => ({
-      ...prev,
-      categoryBudgets: {
-        ...prev.categoryBudgets,
-        [categoryId]: nextLimit,
-      },
-    }))
+    cloud.saveBudgets(monthlyBudget, {
+      ...categoryBudgets,
+      [categoryId]: nextLimit,
+    })
   }
 
   const handleAddCategory = (category: Omit<CategoryMeta, 'id' | 'isCustom'>) => {
@@ -328,23 +397,14 @@ function App() {
       id: `cat-${Date.now()}`,
       isCustom: true,
     }
-    cloud.updateFinance((prev) => ({
-      ...prev,
-      categories: [...prev.categories, created],
-    }))
+    cloud.saveCategory(created)
     showToast({ message: `Đã thêm danh mục "${created.label}"` })
   }
 
   const handleDeleteCategory = (id: CategoryId) => {
     const target = categories.find((c) => c.id === id)
     if (!target?.isCustom) return
-    cloud.updateFinance((prev) => ({
-      ...prev,
-      categories: prev.categories.filter((c) => c.id !== id),
-      transactions: prev.transactions.map((tx) =>
-        tx.category === id ? { ...tx, category: 'other' } : tx,
-      ),
-    }))
+    cloud.removeCategory(id)
     if (selectedCategory === id) setSelectedCategory('all')
     showToast({ message: `Đã xóa danh mục "${target.label}"` })
   }
@@ -352,35 +412,28 @@ function App() {
   const handleAddRecurring = (item: Omit<RecurringItem, 'id'>) => {
     const created: RecurringItem = {
       ...item,
+      walletId: item.walletId ?? getDefaultWalletId(wallets),
       id: `rec-${Date.now()}`,
     }
-    cloud.updateFinance((prev) => ({
-      ...prev,
-      recurringItems: [created, ...prev.recurringItems],
-    }))
+    cloud.saveRecurring(created, false)
     showToast({ message: `Đã thêm khoản định kỳ "${created.title}"` })
   }
 
   const handleToggleRecurring = (id: string) => {
-    cloud.updateFinance((prev) => ({
-      ...prev,
-      recurringItems: prev.recurringItems.map((item) =>
-        item.id === id ? { ...item, active: !item.active } : item,
-      ),
-    }))
+    const target = recurringItems.find((item) => item.id === id)
+    if (!target) return
+    cloud.saveRecurring({ ...target, active: !target.active }, true)
   }
 
   const handleDeleteRecurring = (id: string) => {
-    cloud.updateFinance((prev) => ({
-      ...prev,
-      recurringItems: prev.recurringItems.filter((item) => item.id !== id),
-    }))
+    cloud.removeRecurring(id)
   }
 
   const handleApplyRecurringToMonth = () => {
     const activeItems = recurringItems.filter((item) => item.active)
     if (activeItems.length === 0) return
 
+    const defaultWalletId = getDefaultWalletId(wallets)
     const toCreate: Transaction[] = []
     for (const item of activeItems) {
       const day = String(Math.min(28, Math.max(1, item.dayOfMonth))).padStart(2, '0')
@@ -398,6 +451,7 @@ function App() {
           amount: item.amount,
           type: item.type,
           category: item.category,
+          walletId: item.walletId ?? defaultWalletId,
           date: dateStr,
           note: item.note ?? 'Tạo từ giao dịch định kỳ',
         })
@@ -409,10 +463,7 @@ function App() {
       return
     }
 
-    cloud.updateFinance((prev) => ({
-      ...prev,
-      transactions: [...toCreate, ...prev.transactions],
-    }))
+    cloud.addTransactionsBatch(toCreate)
     showToast({
       message: `Đã tạo ${toCreate.length} giao dịch định kỳ cho ${monthLabel}`,
     })
@@ -423,46 +474,33 @@ function App() {
       ...goal,
       id: `goal-${Date.now()}`,
     }
-    cloud.updateFinance((prev) => ({
-      ...prev,
-      savingsGoals: [created, ...prev.savingsGoals],
-    }))
+    cloud.saveGoal(created, false)
     showToast({ message: `Đã tạo mục tiêu "${created.title}"` })
   }
 
   const handleContributeGoal = (id: string, amount: number) => {
     const target = savingsGoals.find((g) => g.id === id)
-    cloud.updateFinance((prev) => ({
-      ...prev,
-      savingsGoals: prev.savingsGoals.map((goal) =>
-        goal.id === id
-          ? { ...goal, savedAmount: goal.savedAmount + amount }
-          : goal,
-      ),
-    }))
-    if (target) {
-      showToast({ message: `Đã nạp thêm vào "${target.title}"` })
-    }
+    if (!target) return
+    cloud.saveGoal({ ...target, savedAmount: target.savedAmount + amount }, true)
+    showToast({ message: `Đã nạp thêm vào "${target.title}"` })
   }
 
   const handleDeleteGoal = (id: string) => {
     const target = savingsGoals.find((g) => g.id === id)
-    cloud.updateFinance((prev) => ({
-      ...prev,
-      savingsGoals: prev.savingsGoals.filter((g) => g.id !== id),
-    }))
+    cloud.removeGoal(id)
     if (target) {
       showToast({ message: `Đã xóa mục tiêu "${target.title}"` })
     }
   }
 
   const handleExportCsv = () => {
-    exportTransactionsToCsv(transactions, categoryMap)
+    exportTransactionsToCsv(transactions, categoryMap, walletMap)
     showToast({ message: 'Đã xuất file CSV (hỗ trợ Excel tiếng Việt)' })
   }
 
   const handleExportJson = () => {
     exportAppBackupToJson({
+      wallets,
       transactions,
       monthlyBudget,
       categoryBudgets,
@@ -479,43 +517,46 @@ function App() {
       showToast({ message: 'File JSON không hợp lệ, vui lòng kiểm tra lại' })
       return
     }
-    cloud.updateFinance((prev) => ({
-      transactions: parsed.transactions,
+    const nextWallets =
+      parsed.wallets && parsed.wallets.length > 0 ? parsed.wallets : wallets
+    const fallbackWalletId = getDefaultWalletId(nextWallets)
+
+    cloud.replaceAllData({
+      wallets: nextWallets,
+      transactions: parsed.transactions.map((tx) => ({
+        ...tx,
+        walletId: tx.walletId ?? fallbackWalletId,
+      })),
       monthlyBudget: parsed.monthlyBudget,
       categoryBudgets:
         Object.keys(parsed.categoryBudgets).length > 0
           ? parsed.categoryBudgets
-          : prev.categoryBudgets,
-      categories:
-        parsed.categories.length > 0 ? parsed.categories : prev.categories,
+          : categoryBudgets,
+      categories: parsed.categories.length > 0 ? parsed.categories : categories,
       recurringItems:
-        parsed.recurringItems.length > 0
-          ? parsed.recurringItems
-          : prev.recurringItems,
-      savingsGoals: parsed.savingsGoals ?? prev.savingsGoals,
-    }))
+        parsed.recurringItems.length > 0 ? parsed.recurringItems : recurringItems,
+      savingsGoals: parsed.savingsGoals ?? savingsGoals,
+    })
     showToast({
       message: `Đã khôi phục ${parsed.transactions.length} giao dịch và đồng bộ lên Supabase`,
     })
   }
 
   const handleResetSampleData = () => {
-    cloud.updateFinance(() => ({
+    cloud.replaceAllData({
+      wallets: DEFAULT_WALLETS.map((w) => ({ ...w })),
       transactions: createInitialTransactions(),
       monthlyBudget: DEFAULT_MONTHLY_BUDGET,
       categoryBudgets: { ...DEFAULT_CATEGORY_BUDGETS },
       categories: [...DEFAULT_CATEGORIES],
       recurringItems: [...DEFAULT_RECURRING_ITEMS],
       savingsGoals: [...DEFAULT_SAVINGS_GOALS],
-    }))
-    showToast({ message: 'Đã nạp dữ liệu mẫu và lưu lên Supabase' })
+    })
+    showToast({ message: 'Đã nạp dữ liệu mẫu (gồm 4 ví) và lưu lên Supabase' })
   }
 
   const handleClearAllData = () => {
-    cloud.updateFinance((prev) => ({
-      ...prev,
-      transactions: [],
-    }))
+    cloud.clearTransactions()
     showToast({ message: 'Đã xóa toàn bộ giao dịch trên Supabase' })
   }
 
@@ -524,6 +565,7 @@ function App() {
     setEditingTransaction(null)
     setToast(null)
     setActiveTab('overview')
+    setSelectedWallet('all')
     await cloud.signOut()
   }
 
@@ -609,6 +651,22 @@ function App() {
             onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
           />
 
+          {cloud.syncStatus === 'error' && cloud.errorMessage && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-[18px] bg-[var(--red-bg)] px-4 py-2.5 text-xs font-medium text-[var(--red)]"
+            >
+              <span>{cloud.errorMessage}</span>
+              <button
+                type="button"
+                onClick={() => void cloud.reloadFromCloud()}
+                className="rounded-full bg-[var(--red)] px-3 py-1 text-[11px] font-semibold text-white"
+              >
+                Tải lại
+              </button>
+            </div>
+          )}
+
           <main key={activeTab} className="claret-view-enter flex-1 space-y-4">
             {activeTab === 'overview' && (
               <>
@@ -619,6 +677,14 @@ function App() {
                   incomeCount={summary.incomeCount}
                   expenseCount={summary.expenseCount}
                   comparison={momComparison}
+                />
+
+                <WalletStrip
+                  items={walletBalances.items}
+                  totalNetWorth={walletBalances.totalNetWorth}
+                  onSelectWallet={handleFilterTransactionsByWallet}
+                  onOpenWalletsTab={() => setActiveTab('wallets')}
+                  onOpenTransferModal={() => handleOpenTransferModal()}
                 />
 
                 <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
@@ -641,10 +707,14 @@ function App() {
                       transactions={filteredTransactions}
                       categories={categories}
                       categoryMap={categoryMap}
+                      wallets={wallets}
+                      walletMap={walletMap}
                       filterType={filterType}
                       onFilterTypeChange={setFilterType}
                       selectedCategory={selectedCategory}
                       onCategoryChange={setSelectedCategory}
+                      selectedWallet={selectedWallet}
+                      onWalletChange={setSelectedWallet}
                       searchQuery={searchQuery}
                       onSearchChange={setSearchQuery}
                       onEditTransaction={handleOpenEditModal}
@@ -665,6 +735,19 @@ function App() {
               </>
             )}
 
+            {activeTab === 'wallets' && (
+              <Suspense fallback={<ViewFallback />}>
+                <WalletsView
+                  items={walletBalances.items}
+                  totalNetWorth={walletBalances.totalNetWorth}
+                  onSaveWallet={handleSaveWallet}
+                  onDeleteWallet={handleDeleteWallet}
+                  onOpenTransferModal={handleOpenTransferModal}
+                  onFilterTransactionsByWallet={handleFilterTransactionsByWallet}
+                />
+              </Suspense>
+            )}
+
             {activeTab === 'transactions' && (
               <TransactionList
                 title="Toàn bộ"
@@ -672,10 +755,14 @@ function App() {
                 transactions={filteredTransactions}
                 categories={categories}
                 categoryMap={categoryMap}
+                wallets={wallets}
+                walletMap={walletMap}
                 filterType={filterType}
                 onFilterTypeChange={setFilterType}
                 selectedCategory={selectedCategory}
                 onCategoryChange={setSelectedCategory}
+                selectedWallet={selectedWallet}
+                onWalletChange={setSelectedWallet}
                 searchQuery={searchQuery}
                 onSearchChange={setSearchQuery}
                 onEditTransaction={handleOpenEditModal}
@@ -773,10 +860,13 @@ function App() {
       {isModalOpen && (
         <Suspense fallback={null}>
           <AddTransactionModal
-            key={editingTransaction?.id ?? `new-${defaultModalDate}`}
+            key={`${editingTransaction?.id ?? 'new'}-${modalInitialType}-${modalInitialWalletId ?? 'def'}-${defaultModalDate}`}
             isOpen={isModalOpen}
             categories={categories}
+            wallets={wallets}
             editingTransaction={editingTransaction}
+            initialType={modalInitialType}
+            initialWalletId={modalInitialWalletId}
             defaultDate={defaultModalDate}
             onClose={() => {
               setIsModalOpen(false)

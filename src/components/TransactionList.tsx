@@ -1,10 +1,18 @@
-import { Pencil, Search, SlidersHorizontal, Trash2 } from 'lucide-react'
+import {
+  ArrowLeftRight,
+  Pencil,
+  Search,
+  SlidersHorizontal,
+  Trash2,
+  Wallet as WalletIcon,
+} from 'lucide-react'
 import { getCategoryMeta } from '../data/mockData'
 import type {
   CategoryId,
   CategoryMeta,
   Transaction,
   TransactionType,
+  Wallet,
 } from '../types/transaction'
 import { formatCurrency, formatShortDate } from '../utils/format'
 import { CategoryIcon } from './CategoryIcon'
@@ -13,6 +21,8 @@ interface TransactionListProps {
   transactions: Transaction[]
   categories: CategoryMeta[]
   categoryMap: Record<CategoryId, CategoryMeta>
+  wallets: Wallet[]
+  walletMap: Record<string, Wallet>
   title?: string
   accentWord?: string
   compact?: boolean
@@ -20,6 +30,8 @@ interface TransactionListProps {
   onFilterTypeChange: (type: 'all' | TransactionType) => void
   selectedCategory: 'all' | CategoryId
   onCategoryChange: (category: 'all' | CategoryId) => void
+  selectedWallet: 'all' | string
+  onWalletChange: (walletId: 'all' | string) => void
   searchQuery: string
   onSearchChange: (query: string) => void
   onEditTransaction: (tx: Transaction) => void
@@ -30,12 +42,15 @@ const FILTER_TABS: { value: 'all' | TransactionType; label: string }[] = [
   { value: 'all', label: 'Tất cả' },
   { value: 'expense', label: 'Chi tiêu' },
   { value: 'income', label: 'Thu nhập' },
+  { value: 'transfer', label: 'Chuyển ví' },
 ]
 
 export function TransactionList({
   transactions,
   categories,
   categoryMap,
+  wallets,
+  walletMap,
   title = 'Giao dịch',
   accentWord = 'gần đây',
   compact = false,
@@ -43,6 +58,8 @@ export function TransactionList({
   onFilterTypeChange,
   selectedCategory,
   onCategoryChange,
+  selectedWallet,
+  onWalletChange,
   searchQuery,
   onSearchChange,
   onEditTransaction,
@@ -63,7 +80,7 @@ export function TransactionList({
           </p>
         </div>
 
-        <div className="inline-flex rounded-full border border-[var(--line)] bg-[var(--soft)] p-1">
+        <div className="inline-flex flex-wrap rounded-full border border-[var(--line)] bg-[var(--soft)] p-1">
           {FILTER_TABS.map((tab) => {
             const active = filterType === tab.value
             return (
@@ -71,7 +88,7 @@ export function TransactionList({
                 key={tab.value}
                 type="button"
                 onClick={() => onFilterTypeChange(tab.value)}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
                   active
                     ? 'bg-[var(--solid)] text-[var(--on-solid)] shadow-xs'
                     : 'text-[var(--muted)] hover:text-[var(--ink)]'
@@ -96,13 +113,36 @@ export function TransactionList({
           />
         </div>
 
-        <div className="relative sm:w-48">
+        <div className="relative sm:w-40">
+          <WalletIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
+          <select
+            value={selectedWallet}
+            onChange={(e) => onWalletChange(e.target.value)}
+            aria-label="Lọc theo ví"
+            className="h-9 w-full appearance-none rounded-full border border-[var(--line)] bg-[var(--soft)] pl-9 pr-7 text-xs text-[var(--ink)] focus:border-[var(--brand)] focus:bg-[var(--soft-3)] focus:outline-none sm:text-sm"
+          >
+            <option value="all" className="bg-[var(--card-solid)] text-[var(--ink)]">
+              Tất cả ví
+            </option>
+            {wallets.map((w) => (
+              <option
+                key={w.id}
+                value={w.id}
+                className="bg-[var(--card-solid)] text-[var(--ink)]"
+              >
+                {w.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="relative sm:w-44">
           <SlidersHorizontal className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
           <select
             value={selectedCategory}
             onChange={(e) => onCategoryChange(e.target.value)}
             aria-label="Lọc theo danh mục"
-            className="h-9 w-full appearance-none rounded-full border border-[var(--line)] bg-[var(--soft)] pl-10 pr-8 text-xs text-[var(--ink)] focus:border-[var(--brand)] focus:bg-[var(--soft-3)] focus:outline-none sm:text-sm"
+            className="h-9 w-full appearance-none rounded-full border border-[var(--line)] bg-[var(--soft)] pl-9 pr-7 text-xs text-[var(--ink)] focus:border-[var(--brand)] focus:bg-[var(--soft-3)] focus:outline-none sm:text-sm"
           >
             <option value="all" className="bg-[var(--card-solid)] text-[var(--ink)]">
               Tất cả danh mục
@@ -136,8 +176,11 @@ export function TransactionList({
           }`}
         >
           {transactions.map((tx) => {
-            const meta = getCategoryMeta(categoryMap, tx.category)
+            const isTransfer = tx.type === 'transfer'
             const isIncome = tx.type === 'income'
+            const meta = getCategoryMeta(categoryMap, tx.category)
+            const sourceWallet = tx.walletId ? walletMap[tx.walletId] : undefined
+            const destWallet = tx.toWalletId ? walletMap[tx.toWalletId] : undefined
 
             return (
               <li
@@ -145,24 +188,44 @@ export function TransactionList({
                 className="group flex items-center justify-between gap-3 rounded-[16px] px-3 py-2 transition hover:bg-[var(--soft-2)]"
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <div
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
-                    style={{
-                      backgroundColor: `${meta.color}22`,
-                      color: meta.color,
-                    }}
-                  >
-                    <CategoryIcon icon={meta.icon} className="h-4 w-4" />
-                  </div>
+                  {isTransfer ? (
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--blue-bg)] text-[var(--blue)]">
+                      <ArrowLeftRight className="h-4 w-4" />
+                    </div>
+                  ) : (
+                    <div
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+                      style={{
+                        backgroundColor: `${meta.color}22`,
+                        color: meta.color,
+                      }}
+                    >
+                      <CategoryIcon icon={meta.icon} className="h-4 w-4" />
+                    </div>
+                  )}
 
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-[var(--ink)]">
                       {tx.title}
                     </p>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
-                      <span className="rounded-full bg-[var(--soft)] px-2 py-0.5 font-medium text-[var(--ink-2)]">
-                        {meta.label}
-                      </span>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-[var(--muted)]">
+                      {isTransfer ? (
+                        <span className="rounded-full bg-[var(--blue-bg)] px-2 py-0.5 font-medium text-[var(--blue)]">
+                          {sourceWallet?.name ?? 'Ví nguồn'} →{' '}
+                          {destWallet?.name ?? 'Ví nhận'}
+                        </span>
+                      ) : (
+                        <>
+                          <span className="rounded-full bg-[var(--soft)] px-2 py-0.5 font-medium text-[var(--ink-2)]">
+                            {meta.label}
+                          </span>
+                          {sourceWallet && (
+                            <span className="rounded-full border border-[var(--line)] px-2 py-0.5 text-[11px] font-medium text-[var(--muted)]">
+                              {sourceWallet.name}
+                            </span>
+                          )}
+                        </>
+                      )}
                       <span className="tabular-nums">{formatShortDate(tx.date)}</span>
                       {tx.note && (
                         <span className="hidden truncate text-[var(--faint)] sm:inline">
@@ -176,10 +239,14 @@ export function TransactionList({
                 <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                   <span
                     className={`mr-1 text-sm font-semibold tabular-nums sm:text-[15px] ${
-                      isIncome ? 'text-[var(--green)]' : 'text-[var(--ink)]'
+                      isTransfer
+                        ? 'text-[var(--blue)]'
+                        : isIncome
+                          ? 'text-[var(--green)]'
+                          : 'text-[var(--ink)]'
                     }`}
                   >
-                    {isIncome ? '+' : '-'}
+                    {isTransfer ? '⇄ ' : isIncome ? '+' : '-'}
                     {formatCurrency(tx.amount)}
                   </span>
 

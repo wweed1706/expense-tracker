@@ -4,6 +4,7 @@ import type {
   CategoryId,
   CategoryMeta,
   Transaction,
+  Wallet,
 } from '../types/transaction'
 
 function triggerDownload(blob: Blob, filename: string) {
@@ -28,20 +29,50 @@ function escapeCsvCell(value: string | number): string {
 export function exportTransactionsToCsv(
   transactions: Transaction[],
   categoryMap: Record<CategoryId, CategoryMeta>,
+  walletMap: Record<string, Wallet> = {},
   filename = `expense-tracker-${new Date().toISOString().slice(0, 10)}.csv`,
 ) {
-  const headers = ['Ngày', 'Tiêu đề', 'Loại', 'Danh mục', 'Số tiền (VND)', 'Ghi chú']
+  const headers = [
+    'Ngày',
+    'Tiêu đề',
+    'Loại',
+    'Danh mục',
+    'Ví nguồn',
+    'Ví đích',
+    'Số tiền (VND)',
+    'Ghi chú',
+  ]
   const rows = transactions
     .slice()
     .sort((a, b) => b.date.localeCompare(a.date))
     .map((tx) => {
-      const cat = getCategoryMeta(categoryMap, tx.category)
+      const cat =
+        tx.type === 'transfer'
+          ? 'Chuyển ví'
+          : getCategoryMeta(categoryMap, tx.category).label
+      const sourceWallet = tx.walletId ? (walletMap[tx.walletId]?.name ?? '') : ''
+      const destWallet = tx.toWalletId ? (walletMap[tx.toWalletId]?.name ?? '') : ''
+      const typeLabel =
+        tx.type === 'income'
+          ? 'Thu nhập'
+          : tx.type === 'transfer'
+            ? 'Chuyển ví'
+            : 'Chi tiêu'
+      const signedAmount =
+        tx.type === 'income'
+          ? tx.amount
+          : tx.type === 'transfer'
+            ? tx.amount
+            : -tx.amount
+
       return [
         tx.date,
         tx.title,
-        tx.type === 'income' ? 'Thu nhập' : 'Chi tiêu',
-        cat.label,
-        tx.type === 'income' ? tx.amount : -tx.amount,
+        typeLabel,
+        cat,
+        sourceWallet,
+        destWallet,
+        signedAmount,
         tx.note ?? '',
       ]
         .map(escapeCsvCell)
@@ -59,7 +90,7 @@ export function exportAppBackupToJson(
   filename = `expense-tracker-backup-${new Date().toISOString().slice(0, 10)}.json`,
 ) {
   const payload: AppBackupData = {
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     ...data,
   }
@@ -81,14 +112,25 @@ export function parseBackupJson(rawText: string): AppBackupData | null {
         typeof tx.id === 'string' &&
         typeof tx.title === 'string' &&
         typeof tx.amount === 'number' &&
-        (tx.type === 'income' || tx.type === 'expense') &&
+        (tx.type === 'income' || tx.type === 'expense' || tx.type === 'transfer') &&
         typeof tx.category === 'string' &&
         typeof tx.date === 'string',
     )
 
+    const validWallets = Array.isArray(parsed.wallets)
+      ? parsed.wallets.filter(
+          (w): w is Wallet =>
+            Boolean(w) &&
+            typeof w.id === 'string' &&
+            typeof w.name === 'string' &&
+            typeof w.initialBalance === 'number',
+        )
+      : undefined
+
     return {
-      version: 1,
+      version: parsed.version === 2 ? 2 : 1,
       exportedAt: parsed.exportedAt ?? new Date().toISOString(),
+      wallets: validWallets && validWallets.length > 0 ? validWallets : undefined,
       transactions: validTransactions,
       monthlyBudget:
         typeof parsed.monthlyBudget === 'number' && parsed.monthlyBudget > 0

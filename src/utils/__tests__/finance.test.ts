@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { Transaction } from '../../types/transaction'
+import type { Transaction, Wallet } from '../../types/transaction'
 import { parseBackupJson } from '../backup'
 import {
   buildSixMonthCashflow,
   calcPctDelta,
+  computeWalletBalances,
   getMonthKey,
   summarizeTransactions,
 } from '../finance'
@@ -74,6 +75,88 @@ describe('finance helpers', () => {
     expect(points[5].monthKey).toBe('2026-12')
     expect(points[5].isSelected).toBe(true)
     expect(points[5].expense).toBe(8_000_000)
+  })
+
+  it('excludes internal transfers from income/expense summaries and cashflow', () => {
+    const withTransfer: Transaction[] = [
+      ...MOCK_TX.filter((t) => t.date.startsWith('2026-12')),
+      {
+        id: 't-1',
+        title: 'Nạp MoMo',
+        amount: 2_500_000,
+        type: 'transfer',
+        category: 'transfer',
+        walletId: 'w-bank',
+        toWalletId: 'w-momo',
+        date: '2026-12-06',
+      },
+    ]
+
+    const sum = summarizeTransactions(withTransfer)
+    expect(sum.totalIncome).toBe(20_000_000)
+    expect(sum.totalExpense).toBe(8_000_000)
+
+    const points = buildSixMonthCashflow(withTransfer, new Date(2026, 11, 1))
+    expect(points[5].income).toBe(20_000_000)
+    expect(points[5].expense).toBe(8_000_000)
+  })
+
+  it('computes per-wallet balances accurately across income, expense, and transfer', () => {
+    const wallets: Wallet[] = [
+      {
+        id: 'w-bank',
+        name: 'Ngân hàng',
+        type: 'bank',
+        initialBalance: 10_000_000,
+        color: '#2a6fd6',
+        icon: 'landmark',
+        isDefault: true,
+      },
+      {
+        id: 'w-momo',
+        name: 'MoMo',
+        type: 'ewallet',
+        initialBalance: 1_000_000,
+        color: '#a32048',
+        icon: 'smartphone',
+      },
+    ]
+
+    const txs: Transaction[] = [
+      {
+        id: '1',
+        title: 'Lương',
+        amount: 5_000_000,
+        type: 'income',
+        category: 'salary',
+        walletId: 'w-bank',
+        date: '2026-12-01',
+      },
+      {
+        id: '2',
+        title: 'Chuyển sang MoMo',
+        amount: 2_000_000,
+        type: 'transfer',
+        category: 'transfer',
+        walletId: 'w-bank',
+        toWalletId: 'w-momo',
+        date: '2026-12-02',
+      },
+      {
+        id: '3',
+        title: 'Ăn trưa',
+        amount: 300_000,
+        type: 'expense',
+        category: 'food',
+        walletId: 'w-momo',
+        date: '2026-12-03',
+      },
+    ]
+
+    const result = computeWalletBalances(wallets, txs)
+    expect(result.byId['w-bank'].currentBalance).toBe(13_000_000)
+    expect(result.byId['w-momo'].currentBalance).toBe(2_700_000)
+    expect(result.totalNetWorth).toBe(15_700_000)
   })
 })
 

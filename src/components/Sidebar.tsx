@@ -8,12 +8,14 @@ import {
   Plus,
   Settings,
   Sun,
+  Wallet,
   X,
 } from 'lucide-react'
 import type { Theme } from '../hooks/useTheme'
 
 export type DashboardTab =
   | 'overview'
+  | 'wallets'
   | 'transactions'
   | 'budgets'
   | 'analytics'
@@ -36,6 +38,7 @@ const NAV_ITEMS: {
   icon: typeof LayoutDashboard
 }[] = [
   { id: 'overview', label: 'Tổng quan', icon: LayoutDashboard },
+  { id: 'wallets', label: 'Ví tiền', icon: Wallet },
   { id: 'transactions', label: 'Giao dịch', icon: ArrowLeftRight },
   { id: 'budgets', label: 'Ngân sách', icon: PiggyBank },
   { id: 'analytics', label: 'Báo cáo', icon: BarChart3 },

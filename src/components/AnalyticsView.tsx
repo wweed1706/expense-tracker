@@ -34,6 +34,7 @@ function summarize(list: Transaction[]) {
   let expenseCount = 0
 
   for (const tx of list) {
+    if (tx.type === 'transfer') continue
     if (tx.type === 'income') {
       totalIncome += tx.amount
       incomeCount += 1
