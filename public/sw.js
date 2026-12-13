@@ -1,5 +1,5 @@
-const CACHE_NAME = 'expenseflow-v1'
-const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon-512.svg']
+const CACHE_NAME = 'expenseflow-v2'
+const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
