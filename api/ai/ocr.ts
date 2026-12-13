@@ -1,4 +1,4 @@
-import { callAiJson, getAiConfig } from '../_aiClient'
+import { callAiJson, getAiConfig } from '../_aiClient.js'
 
 interface ApiRequest {
   method?: string
