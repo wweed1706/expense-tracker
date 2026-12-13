@@ -1,14 +1,18 @@
 import type { User } from '@supabase/supabase-js'
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
   Cloud,
   CloudUpload,
   Loader2,
   LogOut,
+  Pencil,
   RefreshCw,
   Smartphone,
+  X,
 } from 'lucide-react'
+import { useState } from 'react'
 import type { CloudSyncStatus } from '../hooks/useSupabaseFinance'
 
 interface CloudSyncCardProps {
@@ -19,6 +23,7 @@ interface CloudSyncCardProps {
   canInstallPwa: boolean
   isPwaInstalled: boolean
   onInstallPwa: () => void
+  onUpdateDisplayName: (fullName: string) => Promise<{ error: string | null }>
   onSignOut: () => Promise<void>
   onSaveNow: () => Promise<boolean>
   onReloadFromCloud: () => Promise<void>
@@ -32,13 +37,38 @@ export function CloudSyncCard({
   canInstallPwa,
   isPwaInstalled,
   onInstallPwa,
+  onUpdateDisplayName,
   onSignOut,
   onSaveNow,
   onReloadFromCloud,
 }: CloudSyncCardProps) {
   const isBusy = status === 'loading' || status === 'saving'
-  const displayName =
-    (user.user_metadata?.full_name as string | undefined) || user.email
+  const currentName =
+    (user.user_metadata?.full_name as string | undefined) ||
+    (user.user_metadata?.name as string | undefined) ||
+    ''
+  const displayName = currentName || user.email
+
+  const [isEditingName, setIsEditingName] = useState(false)
+  const [draftName, setDraftName] = useState(currentName)
+  const [savingName, setSavingName] = useState(false)
+  const [nameError, setNameError] = useState<string | null>(null)
+
+  const handleSaveName = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSavingName(true)
+    setNameError(null)
+    try {
+      const res = await onUpdateDisplayName(draftName)
+      if (res.error) {
+        setNameError(res.error)
+      } else {
+        setIsEditingName(false)
+      }
+    } finally {
+      setSavingName(false)
+    }
+  }
 
   return (
     <section className="claret-card rounded-[26px] p-4 sm:p-5">
@@ -54,9 +84,70 @@ export function CloudSyncCard({
                 Supabase Cloud
               </em>
             </h2>
-            <p className="text-xs text-[var(--muted)]">
-              {displayName} ({user.email}) · Tự động lưu trực tiếp lên Supabase
-            </p>
+            {isEditingName ? (
+              <form
+                onSubmit={handleSaveName}
+                className="mt-1 flex flex-wrap items-center gap-1.5"
+              >
+                <input
+                  type="text"
+                  value={draftName}
+                  onChange={(e) => setDraftName(e.target.value)}
+                  placeholder="Nhập tên hiển thị..."
+                  autoFocus
+                  className="h-7 w-44 rounded-full border border-[var(--line-2)] bg-[var(--soft)] px-3 text-xs text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--brand)] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={savingName}
+                  aria-label="Lưu tên hiển thị"
+                  className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--brand)] text-white transition hover:brightness-110 disabled:opacity-60"
+                >
+                  {savingName ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Check className="h-3.5 w-3.5" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsEditingName(false)
+                    setDraftName(currentName)
+                    setNameError(null)
+                  }}
+                  aria-label="Hủy"
+                  className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--soft-2)] text-[var(--muted)] transition hover:text-[var(--ink)]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </form>
+            ) : (
+              <div className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--muted)]">
+                <span>
+                  <strong className="font-semibold text-[var(--ink-2)]">
+                    {displayName}
+                  </strong>{' '}
+                  ({user.email}) · Tự động lưu trực tiếp lên Supabase
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftName(currentName)
+                    setIsEditingName(true)
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full bg-[var(--soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--brand)] transition hover:bg-[var(--brand-soft)]"
+                >
+                  <Pencil className="h-3 w-3" />
+                  <span>Đổi tên</span>
+                </button>
+              </div>
+            )}
+            {nameError && (
+              <p className="mt-1 text-[11px] font-medium text-[var(--red)]">
+                {nameError}
+              </p>
+            )}
           </div>
         </div>
 

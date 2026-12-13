@@ -339,7 +339,9 @@ export function useSupabaseFinance() {
         password,
         options: {
           emailRedirectTo: window.location.origin,
-          data: fullName?.trim() ? { full_name: fullName.trim() } : undefined,
+          data: fullName?.trim()
+            ? { full_name: fullName.trim(), name: fullName.trim() }
+            : undefined,
         },
       })
       if (error) {
@@ -373,6 +375,23 @@ export function useSupabaseFinance() {
     return { error: null }
   }, [])
 
+  const updateDisplayName = useCallback(async (fullName: string) => {
+    if (!supabase) return { error: 'Chưa cấu hình Supabase.' }
+    const trimmed = fullName.trim()
+    const { data, error } = await supabase.auth.updateUser({
+      data: {
+        full_name: trimmed || null,
+        name: trimmed || null,
+      },
+    })
+    if (error) return { error: translateAuthError(error.message) }
+    if (data.user) {
+      setUser(data.user)
+      userRef.current = data.user
+    }
+    return { error: null }
+  }, [])
+
   const signOut = useCallback(async () => {
     if (!supabase) return
     if (saveTimerRef.current) {
@@ -400,6 +419,7 @@ export function useSupabaseFinance() {
     signIn,
     signUp,
     resendConfirmation,
+    updateDisplayName,
     signOut,
   }
 }

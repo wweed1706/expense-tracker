@@ -51,6 +51,7 @@ interface SettingsViewProps {
     status: CloudSyncStatus
     lastSyncedAt: string | null
     errorMessage: string | null
+    updateDisplayName: (fullName: string) => Promise<{ error: string | null }>
     signOut: () => Promise<void>
     saveNow: () => Promise<boolean>
     reloadFromCloud: () => Promise<void>
@@ -164,6 +165,7 @@ export function SettingsView({
         canInstallPwa={pwa.canInstall}
         isPwaInstalled={pwa.isInstalled}
         onInstallPwa={pwa.onInstall}
+        onUpdateDisplayName={cloudSync.updateDisplayName}
         onSignOut={cloudSync.signOut}
         onSaveNow={cloudSync.saveNow}
         onReloadFromCloud={cloudSync.reloadFromCloud}

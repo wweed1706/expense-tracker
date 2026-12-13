@@ -576,6 +576,7 @@ function App() {
 
   const userLabel =
     (cloud.user.user_metadata?.full_name as string | undefined) ||
+    (cloud.user.user_metadata?.name as string | undefined) ||
     cloud.user.email ||
     'Tài khoản'
 
@@ -744,6 +745,13 @@ function App() {
                     status: cloud.syncStatus,
                     lastSyncedAt: cloud.lastSyncedAt,
                     errorMessage: cloud.errorMessage,
+                    updateDisplayName: async (fullName: string) => {
+                      const res = await cloud.updateDisplayName(fullName)
+                      if (!res.error) {
+                        showToast({ message: 'Đã cập nhật tên hiển thị' })
+                      }
+                      return res
+                    },
                     signOut: handleSignOut,
                     saveNow: cloud.saveNow,
                     reloadFromCloud: cloud.reloadFromCloud,
