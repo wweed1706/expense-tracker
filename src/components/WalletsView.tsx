@@ -85,7 +85,7 @@ export function WalletsView({
   return (
     <div className="space-y-4">
       {/* Total Net Worth Hero Banner */}
-      <section className="claret-card-hero rounded-[28px] p-5 text-[var(--on-hero)] sm:p-6">
+      <section className="claret-card-brand rounded-[28px] p-5 text-white sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-xs font-medium text-white/75">
