@@ -16,6 +16,7 @@ interface AddTransactionModalProps {
   categories: CategoryMeta[]
   wallets: Wallet[]
   editingTransaction?: Transaction | null
+  initialDraft?: Omit<Transaction, 'id'> | null
   initialType?: TransactionType
   initialWalletId?: string
   defaultDate?: string
@@ -28,40 +29,42 @@ export function AddTransactionModal({
   categories,
   wallets,
   editingTransaction,
+  initialDraft,
   initialType,
   initialWalletId,
   defaultDate,
   onClose,
   onSave,
 }: AddTransactionModalProps) {
-  const defaultWalletId = initialWalletId ?? getDefaultWalletId(wallets)
+  const seed = editingTransaction ?? initialDraft ?? null
+  const defaultWalletId = seed?.walletId ?? initialWalletId ?? getDefaultWalletId(wallets)
   const fallbackDestWalletId =
     wallets.find((w) => w.id !== defaultWalletId)?.id ?? defaultWalletId
   const firstExpense = categories.find((c) => c.type === 'expense')
 
   const [type, setType] = useState<TransactionType>(
-    () => editingTransaction?.type ?? initialType ?? 'expense',
+    () => seed?.type ?? initialType ?? 'expense',
   )
-  const [title, setTitle] = useState(() => editingTransaction?.title ?? '')
+  const [title, setTitle] = useState(() => seed?.title ?? '')
   const [amount, setAmount] = useState(() =>
-    editingTransaction ? String(editingTransaction.amount) : '',
+    seed && seed.amount > 0 ? String(seed.amount) : '',
   )
   const [category, setCategory] = useState<CategoryId>(
-    () => editingTransaction?.category ?? firstExpense?.id ?? 'other',
+    () => seed?.category ?? firstExpense?.id ?? 'other',
   )
   const [walletId, setWalletId] = useState<string>(
-    () => editingTransaction?.walletId ?? defaultWalletId,
+    () => seed?.walletId ?? defaultWalletId,
   )
   const [toWalletId, setToWalletId] = useState<string>(
-    () => editingTransaction?.toWalletId ?? fallbackDestWalletId,
+    () => seed?.toWalletId ?? fallbackDestWalletId,
   )
   const [date, setDate] = useState(
     () =>
-      editingTransaction?.date ??
+      seed?.date ??
       defaultDate ??
       new Date().toISOString().slice(0, 10),
   )
-  const [note, setNote] = useState(() => editingTransaction?.note ?? '')
+  const [note, setNote] = useState(() => seed?.note ?? '')
   const [validationError, setValidationError] = useState<string | null>(null)
   const dialogRef = useRef<HTMLDivElement | null>(null)
 

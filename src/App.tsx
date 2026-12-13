@@ -2,6 +2,7 @@ import { Loader2, RotateCcw, X } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { CashflowChart } from './components/CashflowChart'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
+import { QuickAddBar } from './components/QuickAddBar'
 import { Sidebar, type DashboardTab } from './components/Sidebar'
 import { SpendingDonutCard } from './components/SpendingDonutCard'
 import { SummaryCards, type PeriodComparison } from './components/SummaryCards'
@@ -65,6 +66,11 @@ const AddTransactionModal = lazy(() =>
     default: m.AddTransactionModal,
   })),
 )
+const ReceiptScannerModal = lazy(() =>
+  import('./components/ReceiptScannerModal').then((m) => ({
+    default: m.ReceiptScannerModal,
+  })),
+)
 
 function ViewFallback() {
   return (
@@ -110,7 +116,9 @@ function App() {
   const [searchQuery, setSearchQuery] = useState('')
 
   const [isModalOpen, setIsModalOpen] = useState(false)
+  const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false)
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null)
+  const [modalDraft, setModalDraft] = useState<Omit<Transaction, 'id'> | null>(null)
   const [modalInitialType, setModalInitialType] = useState<TransactionType>('expense')
   const [modalInitialWalletId, setModalInitialWalletId] = useState<string | undefined>(
     undefined,
@@ -291,6 +299,7 @@ function App() {
 
   const handleOpenAddModal = () => {
     setEditingTransaction(null)
+    setModalDraft(null)
     setModalInitialType('expense')
     setModalInitialWalletId(undefined)
     setIsModalOpen(true)
@@ -298,13 +307,23 @@ function App() {
 
   const handleOpenTransferModal = (sourceWalletId?: string) => {
     setEditingTransaction(null)
+    setModalDraft(null)
     setModalInitialType('transfer')
     setModalInitialWalletId(sourceWalletId)
     setIsModalOpen(true)
   }
 
+  const handleOpenPrefilledModal = (draft: Omit<Transaction, 'id'>) => {
+    setEditingTransaction(null)
+    setModalDraft(draft)
+    setModalInitialType(draft.type)
+    setModalInitialWalletId(draft.walletId)
+    setIsModalOpen(true)
+  }
+
   const handleOpenEditModal = (tx: Transaction) => {
     setEditingTransaction(tx)
+    setModalDraft(null)
     setModalInitialType(tx.type)
     setModalInitialWalletId(tx.walletId)
     setIsModalOpen(true)
@@ -670,6 +689,16 @@ function App() {
           <main key={activeTab} className="claret-view-enter flex-1 space-y-4">
             {activeTab === 'overview' && (
               <>
+                <QuickAddBar
+                  categories={categories}
+                  categoryMap={categoryMap}
+                  wallets={wallets}
+                  walletMap={walletMap}
+                  onQuickSave={(tx) => handleSaveTransaction(tx)}
+                  onOpenPrefilledModal={handleOpenPrefilledModal}
+                  onOpenReceiptScanner={() => setIsReceiptModalOpen(true)}
+                />
+
                 <SummaryCards
                   balance={summary.balance}
                   totalIncome={summary.totalIncome}
@@ -800,6 +829,7 @@ function App() {
                   transactions={transactions}
                   selectedDate={selectedDate}
                   categoryMap={categoryMap}
+                  monthlyBudget={monthlyBudget}
                   savingsGoals={savingsGoals}
                   onAddGoal={handleAddGoal}
                   onContributeGoal={handleContributeGoal}
@@ -860,19 +890,33 @@ function App() {
       {isModalOpen && (
         <Suspense fallback={null}>
           <AddTransactionModal
-            key={`${editingTransaction?.id ?? 'new'}-${modalInitialType}-${modalInitialWalletId ?? 'def'}-${defaultModalDate}`}
+            key={`${editingTransaction?.id ?? (modalDraft ? 'draft' : 'new')}-${modalInitialType}-${modalInitialWalletId ?? 'def'}-${defaultModalDate}`}
             isOpen={isModalOpen}
             categories={categories}
             wallets={wallets}
             editingTransaction={editingTransaction}
+            initialDraft={modalDraft}
             initialType={modalInitialType}
             initialWalletId={modalInitialWalletId}
             defaultDate={defaultModalDate}
             onClose={() => {
               setIsModalOpen(false)
               setEditingTransaction(null)
+              setModalDraft(null)
             }}
             onSave={handleSaveTransaction}
+          />
+        </Suspense>
+      )}
+
+      {isReceiptModalOpen && (
+        <Suspense fallback={null}>
+          <ReceiptScannerModal
+            isOpen={isReceiptModalOpen}
+            categories={categories}
+            wallets={wallets}
+            onClose={() => setIsReceiptModalOpen(false)}
+            onConfirmExtracted={handleOpenPrefilledModal}
           />
         </Suspense>
       )}
