@@ -45,6 +45,12 @@ create table if not exists public.transactions (
   primary key (user_id, id)
 );
 
+-- Ensure columns exist if an older transactions table was already present
+alter table public.transactions add column if not exists category_id text not null default 'other';
+alter table public.transactions add column if not exists wallet_id text;
+alter table public.transactions add column if not exists to_wallet_id text;
+alter table public.transactions add column if not exists note text;
+
 create index if not exists idx_transactions_user_date
   on public.transactions (user_id, date desc);
 
@@ -66,6 +72,8 @@ create table if not exists public.recurring_items (
   created_at timestamptz not null default now(),
   primary key (user_id, id)
 );
+
+alter table public.recurring_items add column if not exists wallet_id text;
 
 -- 5. Savings Goals
 create table if not exists public.savings_goals (
