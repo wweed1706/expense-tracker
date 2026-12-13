@@ -533,6 +533,7 @@ function App() {
         onToggleTheme={toggleTheme}
         onSignIn={cloud.signIn}
         onSignUp={cloud.signUp}
+        onResendConfirmation={cloud.resendConfirmation}
       />
     )
   }

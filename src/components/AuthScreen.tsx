@@ -26,6 +26,7 @@ interface AuthScreenProps {
     password: string,
     fullName?: string,
   ) => Promise<{ error: string | null; needsEmailConfirm: boolean }>
+  onResendConfirmation: (email: string) => Promise<{ error: string | null }>
 }
 
 export function AuthScreen({
@@ -34,6 +35,7 @@ export function AuthScreen({
   onToggleTheme,
   onSignIn,
   onSignUp,
+  onResendConfirmation,
 }: AuthScreenProps) {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin')
   const [fullName, setFullName] = useState('')
@@ -42,6 +44,8 @@ export function AuthScreen({
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [resending, setResending] = useState(false)
+  const [canResendEmail, setCanResendEmail] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [infoMessage, setInfoMessage] = useState<string | null>(null)
 
@@ -49,6 +53,29 @@ export function AuthScreen({
     setMode(nextMode)
     setErrorMessage(null)
     setInfoMessage(null)
+    setCanResendEmail(false)
+  }
+
+  const handleResend = async () => {
+    const trimmedEmail = email.trim()
+    if (!trimmedEmail) {
+      setErrorMessage('Vui lòng nhập email để gửi lại link xác nhận.')
+      return
+    }
+    setResending(true)
+    setErrorMessage(null)
+    try {
+      const res = await onResendConfirmation(trimmedEmail)
+      if (res.error) {
+        setErrorMessage(res.error)
+      } else {
+        setInfoMessage(
+          'Đã gửi lại email xác nhận! Hãy kiểm tra cả hộp thư Spam / Quảng cáo.',
+        )
+      }
+    } finally {
+      setResending(false)
+    }
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -74,15 +101,24 @@ export function AuthScreen({
     try {
       if (mode === 'signin') {
         const res = await onSignIn(trimmedEmail, password)
-        if (res.error) setErrorMessage(res.error)
+        if (res.error) {
+          setErrorMessage(res.error)
+          if (res.error.includes('chưa xác nhận email')) {
+            setCanResendEmail(true)
+          }
+        }
       } else {
         const res = await onSignUp(trimmedEmail, password, fullName)
         if (res.error) {
           setErrorMessage(res.error)
+          if (res.error.includes('đã được đăng ký')) {
+            setCanResendEmail(true)
+          }
         } else if (res.needsEmailConfirm) {
           setInfoMessage(
-            'Đã tạo tài khoản thành công! Vui lòng mở hộp thư email để xác nhận rồi quay lại đăng nhập.',
+            'Đã tạo tài khoản thành công! Vui lòng mở hộp thư (kiểm tra cả mục Spam) để xác nhận rồi quay lại đăng nhập.',
           )
+          setCanResendEmail(true)
           setMode('signin')
           setPassword('')
           setConfirmPassword('')
@@ -325,6 +361,19 @@ export function AuthScreen({
                       <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
                       <span>{infoMessage}</span>
                     </div>
+                  )}
+
+                  {canResendEmail && (
+                    <button
+                      type="button"
+                      disabled={resending}
+                      onClick={() => void handleResend()}
+                      className="w-full rounded-full border border-[var(--line-2)] bg-[var(--soft)] px-4 py-2 text-xs font-medium text-[var(--ink-2)] transition hover:bg-[var(--soft-2)] disabled:opacity-60"
+                    >
+                      {resending
+                        ? 'Đang gửi lại email xác nhận...'
+                        : 'Chưa nhận được mail? Gửi lại email xác nhận'}
+                    </button>
                   )}
 
                   <button

@@ -298,11 +298,33 @@ export function useSupabaseFinance() {
       if (error) {
         return { error: translateAuthError(error.message), needsEmailConfirm: false }
       }
+      // Supabase returns an empty identities array when the email is already registered
+      // and intentionally does not send another confirmation email.
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        return {
+          error:
+            'Email này đã được đăng ký trước đó nên Supabase không gửi lại mail. Hãy chuyển sang tab Đăng nhập (hoặc bấm gửi lại xác nhận nếu chưa kích hoạt).',
+          needsEmailConfirm: false,
+        }
+      }
       const needsEmailConfirm = !data.session
       return { error: null, needsEmailConfirm }
     },
     [],
   )
+
+  const resendConfirmation = useCallback(async (email: string) => {
+    if (!supabase) return { error: 'Chưa cấu hình Supabase.' }
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email,
+      options: {
+        emailRedirectTo: window.location.origin,
+      },
+    })
+    if (error) return { error: translateAuthError(error.message) }
+    return { error: null }
+  }, [])
 
   const signOut = useCallback(async () => {
     if (!supabase) return
@@ -330,6 +352,7 @@ export function useSupabaseFinance() {
     reloadFromCloud,
     signIn,
     signUp,
+    resendConfirmation,
     signOut,
   }
 }
