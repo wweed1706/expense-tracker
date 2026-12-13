@@ -1,7 +1,8 @@
-import { RotateCcw, X } from 'lucide-react'
+import { Loader2, RotateCcw, Wallet, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AddTransactionModal } from './components/AddTransactionModal'
 import { AnalyticsView } from './components/AnalyticsView'
+import { AuthScreen } from './components/AuthScreen'
 import { BudgetGrid } from './components/BudgetGrid'
 import { CashflowChart } from './components/CashflowChart'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
@@ -21,9 +22,8 @@ import {
   DEFAULT_SAVINGS_GOALS,
   type MonthlyCashflowPoint,
 } from './data/mockData'
-import { useCloudSync } from './hooks/useCloudSync'
-import { useLocalStorage } from './hooks/useLocalStorage'
 import { usePwaInstall } from './hooks/usePwaInstall'
+import { useSupabaseFinance } from './hooks/useSupabaseFinance'
 import { useTheme } from './hooks/useTheme'
 import type {
   CategoryId,
@@ -52,32 +52,20 @@ interface ToastState {
 
 function App() {
   const { theme, toggleTheme } = useTheme()
+  const cloud = useSupabaseFinance()
+  const pwa = usePwaInstall()
+
+  const {
+    transactions,
+    monthlyBudget,
+    categoryBudgets,
+    categories,
+    recurringItems,
+    savingsGoals,
+  } = cloud.state
+
   const [activeTab, setActiveTab] = useState<DashboardTab>('overview')
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
-
-  const [transactions, setTransactions] = useLocalStorage<Transaction[]>(
-    'expense-tracker-transactions-v1',
-    createInitialTransactions,
-  )
-  const [monthlyBudget, setMonthlyBudget] = useLocalStorage<number>(
-    'expense-tracker-monthly-budget-v1',
-    DEFAULT_MONTHLY_BUDGET,
-  )
-  const [categoryBudgets, setCategoryBudgets] = useLocalStorage<
-    Record<string, number>
-  >('expense-tracker-category-budgets-v1', DEFAULT_CATEGORY_BUDGETS)
-  const [categories, setCategories] = useLocalStorage<CategoryMeta[]>(
-    'expense-tracker-categories-v1',
-    DEFAULT_CATEGORIES,
-  )
-  const [recurringItems, setRecurringItems] = useLocalStorage<RecurringItem[]>(
-    'expense-tracker-recurring-v1',
-    DEFAULT_RECURRING_ITEMS,
-  )
-  const [savingsGoals, setSavingsGoals] = useLocalStorage<SavingsGoal[]>(
-    'expense-tracker-savings-goals-v1',
-    DEFAULT_SAVINGS_GOALS,
-  )
 
   const [selectedDate, setSelectedDate] = useState(() => {
     const now = new Date()
@@ -106,8 +94,12 @@ function App() {
     }
   }, [])
 
+  const isDashboardReady = Boolean(cloud.user && cloud.dataReady)
+
   // Keyboard shortcuts: N = add transaction, 1-5 = switch dashboard tabs
   useEffect(() => {
+    if (!isDashboardReady) return
+
     const tabMap: Record<string, DashboardTab> = {
       '1': 'overview',
       '2': 'transactions',
@@ -145,7 +137,7 @@ function App() {
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [isModalOpen])
+  }, [isDashboardReady, isModalOpen])
 
   const categoryMap = useMemo(() => buildCategoryMap(categories), [categories])
   const monthKey = getMonthKey(selectedDate)
@@ -243,9 +235,12 @@ function App() {
     editingId?: string,
   ) => {
     if (editingId) {
-      setTransactions((prev) =>
-        prev.map((tx) => (tx.id === editingId ? { ...data, id: editingId } : tx)),
-      )
+      cloud.updateFinance((prev) => ({
+        ...prev,
+        transactions: prev.transactions.map((tx) =>
+          tx.id === editingId ? { ...data, id: editingId } : tx,
+        ),
+      }))
       showToast({ message: `Đã cập nhật "${data.title}"` })
       return
     }
@@ -254,7 +249,10 @@ function App() {
       ...data,
       id: `tx-${Date.now()}`,
     }
-    setTransactions((prev) => [created, ...prev])
+    cloud.updateFinance((prev) => ({
+      ...prev,
+      transactions: [created, ...prev.transactions],
+    }))
     showToast({ message: `Đã thêm "${data.title}"` })
   }
 
@@ -262,7 +260,10 @@ function App() {
     const target = transactions.find((tx) => tx.id === id)
     if (!target) return
 
-    setTransactions((prev) => prev.filter((tx) => tx.id !== id))
+    cloud.updateFinance((prev) => ({
+      ...prev,
+      transactions: prev.transactions.filter((tx) => tx.id !== id),
+    }))
     showToast(
       { message: `Đã xóa "${target.title}"`, undoTransaction: target },
       5500,
@@ -272,60 +273,84 @@ function App() {
   const handleUndoDelete = () => {
     if (!toast?.undoTransaction) return
     const restored = toast.undoTransaction
-    setTransactions((prev) => [restored, ...prev])
+    cloud.updateFinance((prev) => ({
+      ...prev,
+      transactions: [restored, ...prev.transactions],
+    }))
     setToast(null)
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
   }
 
-  const handleUpdateCategoryBudget = (categoryId: CategoryId, nextLimit: number) => {
-    setCategoryBudgets((prev) => ({
+  const handleUpdateMonthlyBudget = (nextBudget: number) => {
+    cloud.updateFinance((prev) => ({
       ...prev,
-      [categoryId]: nextLimit,
+      monthlyBudget: nextBudget,
     }))
   }
 
-  // Phase 1: Custom Categories
+  const handleUpdateCategoryBudget = (categoryId: CategoryId, nextLimit: number) => {
+    cloud.updateFinance((prev) => ({
+      ...prev,
+      categoryBudgets: {
+        ...prev.categoryBudgets,
+        [categoryId]: nextLimit,
+      },
+    }))
+  }
+
   const handleAddCategory = (category: Omit<CategoryMeta, 'id' | 'isCustom'>) => {
     const created: CategoryMeta = {
       ...category,
       id: `cat-${Date.now()}`,
       isCustom: true,
     }
-    setCategories((prev) => [...prev, created])
+    cloud.updateFinance((prev) => ({
+      ...prev,
+      categories: [...prev.categories, created],
+    }))
     showToast({ message: `Đã thêm danh mục "${created.label}"` })
   }
 
   const handleDeleteCategory = (id: CategoryId) => {
     const target = categories.find((c) => c.id === id)
     if (!target?.isCustom) return
-    setCategories((prev) => prev.filter((c) => c.id !== id))
-    setTransactions((prev) =>
-      prev.map((tx) => (tx.category === id ? { ...tx, category: 'other' } : tx)),
-    )
+    cloud.updateFinance((prev) => ({
+      ...prev,
+      categories: prev.categories.filter((c) => c.id !== id),
+      transactions: prev.transactions.map((tx) =>
+        tx.category === id ? { ...tx, category: 'other' } : tx,
+      ),
+    }))
     if (selectedCategory === id) setSelectedCategory('all')
     showToast({ message: `Đã xóa danh mục "${target.label}"` })
   }
 
-  // Phase 1: Recurring Transactions
   const handleAddRecurring = (item: Omit<RecurringItem, 'id'>) => {
     const created: RecurringItem = {
       ...item,
       id: `rec-${Date.now()}`,
     }
-    setRecurringItems((prev) => [created, ...prev])
+    cloud.updateFinance((prev) => ({
+      ...prev,
+      recurringItems: [created, ...prev.recurringItems],
+    }))
     showToast({ message: `Đã thêm khoản định kỳ "${created.title}"` })
   }
 
   const handleToggleRecurring = (id: string) => {
-    setRecurringItems((prev) =>
-      prev.map((item) =>
+    cloud.updateFinance((prev) => ({
+      ...prev,
+      recurringItems: prev.recurringItems.map((item) =>
         item.id === id ? { ...item, active: !item.active } : item,
       ),
-    )
+    }))
   }
 
   const handleDeleteRecurring = (id: string) => {
-    setRecurringItems((prev) => prev.filter((item) => item.id !== id))
+    cloud.updateFinance((prev) => ({
+      ...prev,
+      recurringItems: prev.recurringItems.filter((item) => item.id !== id),
+    }))
   }
 
   const handleApplyRecurringToMonth = () => {
@@ -360,31 +385,37 @@ function App() {
       return
     }
 
-    setTransactions((prev) => [...toCreate, ...prev])
+    cloud.updateFinance((prev) => ({
+      ...prev,
+      transactions: [...toCreate, ...prev.transactions],
+    }))
     showToast({
       message: `Đã tạo ${toCreate.length} giao dịch định kỳ cho ${monthLabel}`,
     })
   }
 
-  // Phase 2: Savings Goals
   const handleAddGoal = (goal: Omit<SavingsGoal, 'id'>) => {
     const created: SavingsGoal = {
       ...goal,
       id: `goal-${Date.now()}`,
     }
-    setSavingsGoals((prev) => [created, ...prev])
+    cloud.updateFinance((prev) => ({
+      ...prev,
+      savingsGoals: [created, ...prev.savingsGoals],
+    }))
     showToast({ message: `Đã tạo mục tiêu "${created.title}"` })
   }
 
   const handleContributeGoal = (id: string, amount: number) => {
-    setSavingsGoals((prev) =>
-      prev.map((goal) =>
+    const target = savingsGoals.find((g) => g.id === id)
+    cloud.updateFinance((prev) => ({
+      ...prev,
+      savingsGoals: prev.savingsGoals.map((goal) =>
         goal.id === id
           ? { ...goal, savedAmount: goal.savedAmount + amount }
           : goal,
       ),
-    )
-    const target = savingsGoals.find((g) => g.id === id)
+    }))
     if (target) {
       showToast({ message: `Đã nạp thêm vào "${target.title}"` })
     }
@@ -392,13 +423,15 @@ function App() {
 
   const handleDeleteGoal = (id: string) => {
     const target = savingsGoals.find((g) => g.id === id)
-    setSavingsGoals((prev) => prev.filter((g) => g.id !== id))
+    cloud.updateFinance((prev) => ({
+      ...prev,
+      savingsGoals: prev.savingsGoals.filter((g) => g.id !== id),
+    }))
     if (target) {
       showToast({ message: `Đã xóa mục tiêu "${target.title}"` })
     }
   }
 
-  // Phase 1: Backup & Data Management
   const handleExportCsv = () => {
     exportTransactionsToCsv(transactions, categoryMap)
     showToast({ message: 'Đã xuất file CSV (hỗ trợ Excel tiếng Việt)' })
@@ -422,69 +455,92 @@ function App() {
       showToast({ message: 'File JSON không hợp lệ, vui lòng kiểm tra lại' })
       return
     }
-    setTransactions(parsed.transactions)
-    setMonthlyBudget(parsed.monthlyBudget)
-    if (Object.keys(parsed.categoryBudgets).length > 0) {
-      setCategoryBudgets(parsed.categoryBudgets)
-    }
-    if (parsed.categories.length > 0) {
-      setCategories(parsed.categories)
-    }
-    if (parsed.recurringItems.length > 0) {
-      setRecurringItems(parsed.recurringItems)
-    }
-    if (parsed.savingsGoals) {
-      setSavingsGoals(parsed.savingsGoals)
-    }
+    cloud.updateFinance((prev) => ({
+      transactions: parsed.transactions,
+      monthlyBudget: parsed.monthlyBudget,
+      categoryBudgets:
+        Object.keys(parsed.categoryBudgets).length > 0
+          ? parsed.categoryBudgets
+          : prev.categoryBudgets,
+      categories:
+        parsed.categories.length > 0 ? parsed.categories : prev.categories,
+      recurringItems:
+        parsed.recurringItems.length > 0
+          ? parsed.recurringItems
+          : prev.recurringItems,
+      savingsGoals: parsed.savingsGoals ?? prev.savingsGoals,
+    }))
     showToast({
-      message: `Đã khôi phục ${parsed.transactions.length} giao dịch từ bản sao lưu`,
+      message: `Đã khôi phục ${parsed.transactions.length} giao dịch và đồng bộ lên Supabase`,
     })
   }
 
   const handleResetSampleData = () => {
-    setTransactions(createInitialTransactions())
-    setMonthlyBudget(DEFAULT_MONTHLY_BUDGET)
-    setCategoryBudgets(DEFAULT_CATEGORY_BUDGETS)
-    setCategories(DEFAULT_CATEGORIES)
-    setRecurringItems(DEFAULT_RECURRING_ITEMS)
-    setSavingsGoals(DEFAULT_SAVINGS_GOALS)
-    showToast({ message: 'Đã khôi phục toàn bộ dữ liệu mẫu ban đầu' })
+    cloud.updateFinance(() => ({
+      transactions: createInitialTransactions(),
+      monthlyBudget: DEFAULT_MONTHLY_BUDGET,
+      categoryBudgets: { ...DEFAULT_CATEGORY_BUDGETS },
+      categories: [...DEFAULT_CATEGORIES],
+      recurringItems: [...DEFAULT_RECURRING_ITEMS],
+      savingsGoals: [...DEFAULT_SAVINGS_GOALS],
+    }))
+    showToast({ message: 'Đã nạp dữ liệu mẫu và lưu lên Supabase' })
   }
 
   const handleClearAllData = () => {
-    setTransactions([])
-    showToast({ message: 'Đã xóa toàn bộ giao dịch — sẵn sàng bắt đầu dùng thật!' })
+    cloud.updateFinance((prev) => ({
+      ...prev,
+      transactions: [],
+    }))
+    showToast({ message: 'Đã xóa toàn bộ giao dịch trên Supabase' })
   }
 
-  const cloudSync = useCloudSync({
-    getSnapshot: () => ({
-      transactions,
-      monthlyBudget,
-      categoryBudgets,
-      categories,
-      recurringItems,
-      savingsGoals,
-    }),
-    onRestore: (data) => {
-      setTransactions(data.transactions)
-      setMonthlyBudget(data.monthlyBudget)
-      if (Object.keys(data.categoryBudgets).length > 0) {
-        setCategoryBudgets(data.categoryBudgets)
-      }
-      if (data.categories.length > 0) {
-        setCategories(data.categories)
-      }
-      if (data.recurringItems.length > 0) {
-        setRecurringItems(data.recurringItems)
-      }
-      if (data.savingsGoals) {
-        setSavingsGoals(data.savingsGoals)
-      }
-    },
-    onNotify: (message) => showToast({ message }),
-  })
+  const handleSignOut = async () => {
+    setIsModalOpen(false)
+    setEditingTransaction(null)
+    setToast(null)
+    setActiveTab('overview')
+    await cloud.signOut()
+  }
 
-  const pwa = usePwaInstall()
+  // 1. Loading session or fetching user's cloud data
+  if (cloud.authLoading || (cloud.user && !cloud.dataReady)) {
+    return (
+      <div className="claret-room flex min-h-screen items-center justify-center p-4">
+        <div className="claret-card flex flex-col items-center gap-3 rounded-[28px] px-8 py-7 text-center">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--brand)] text-white shadow-md shadow-[var(--brand)]/30">
+            <Wallet className="h-5 w-5" />
+          </div>
+          <div className="flex items-center gap-2 text-sm font-medium text-[var(--ink)]">
+            <Loader2 className="h-4 w-4 animate-spin text-[var(--brand)]" />
+            <span>
+              {cloud.authLoading
+                ? 'Đang kiểm tra phiên đăng nhập...'
+                : 'Đang tải dữ liệu từ Supabase...'}
+            </span>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // 2. Auth Gate: must sign up / sign in before accessing the app
+  if (!cloud.user) {
+    return (
+      <AuthScreen
+        isConfigured={cloud.isConfigured}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onSignIn={cloud.signIn}
+        onSignUp={cloud.signUp}
+      />
+    )
+  }
+
+  const userLabel =
+    (cloud.user.user_metadata?.full_name as string | undefined) ||
+    cloud.user.email ||
+    'Tài khoản'
 
   return (
     <div className="claret-room flex min-h-screen items-start justify-center p-2.5 sm:p-4 lg:items-center lg:px-8 lg:py-4">
@@ -495,6 +551,7 @@ function App() {
           theme={theme}
           onToggleTheme={toggleTheme}
           onOpenAddModal={handleOpenAddModal}
+          onSignOut={() => void handleSignOut()}
           isOpenMobile={isMobileMenuOpen}
           onCloseMobile={() => setIsMobileMenuOpen(false)}
         />
@@ -504,6 +561,9 @@ function App() {
             activeTab={activeTab}
             monthLabel={monthLabel}
             theme={theme}
+            userLabel={userLabel}
+            syncStatus={cloud.syncStatus}
+            onRetrySave={() => void cloud.saveNow()}
             onToggleTheme={toggleTheme}
             onPrevMonth={handlePrevMonth}
             onNextMonth={handleNextMonth}
@@ -560,7 +620,7 @@ function App() {
                       categoryMap={categoryMap}
                       totalExpense={summary.totalExpense}
                       monthlyBudget={monthlyBudget}
-                      onUpdateMonthlyBudget={setMonthlyBudget}
+                      onUpdateMonthlyBudget={handleUpdateMonthlyBudget}
                     />
                   </div>
                 </div>
@@ -601,7 +661,7 @@ function App() {
                     categoryMap={categoryMap}
                     totalExpense={summary.totalExpense}
                     monthlyBudget={monthlyBudget}
-                    onUpdateMonthlyBudget={setMonthlyBudget}
+                    onUpdateMonthlyBudget={handleUpdateMonthlyBudget}
                   />
                 </div>
               </div>
@@ -637,7 +697,15 @@ function App() {
                 onImportJson={handleImportJson}
                 onResetSampleData={handleResetSampleData}
                 onClearAllData={handleClearAllData}
-                cloudSync={cloudSync}
+                cloudSync={{
+                  user: cloud.user,
+                  status: cloud.syncStatus,
+                  lastSyncedAt: cloud.lastSyncedAt,
+                  errorMessage: cloud.errorMessage,
+                  signOut: handleSignOut,
+                  saveNow: cloud.saveNow,
+                  reloadFromCloud: cloud.reloadFromCloud,
+                }}
                 pwa={{
                   canInstall: pwa.canInstall,
                   isInstalled: pwa.isInstalled,

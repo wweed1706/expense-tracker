@@ -1,11 +1,15 @@
 import {
+  AlertCircle,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Loader2,
   Menu,
   Moon,
   Plus,
   Sun,
 } from 'lucide-react'
+import type { CloudSyncStatus } from '../hooks/useSupabaseFinance'
 import type { Theme } from '../hooks/useTheme'
 import type { DashboardTab } from './Sidebar'
 
@@ -13,6 +17,9 @@ interface TopbarProps {
   activeTab: DashboardTab
   monthLabel: string
   theme: Theme
+  userLabel: string
+  syncStatus: CloudSyncStatus
+  onRetrySave: () => void
   onToggleTheme: () => void
   onPrevMonth: () => void
   onNextMonth: () => void
@@ -56,6 +63,9 @@ export function Topbar({
   activeTab,
   monthLabel,
   theme,
+  userLabel,
+  syncStatus,
+  onRetrySave,
   onToggleTheme,
   onPrevMonth,
   onNextMonth,
@@ -79,7 +89,7 @@ export function Topbar({
 
         <div>
           <p className="text-xs font-medium text-[var(--muted)]">
-            {greetingLabel}
+            {greetingLabel} · <span className="text-[var(--ink-2)]">{userLabel}</span>
           </p>
           <h1 className="text-[22px] font-medium leading-tight tracking-[-0.5px] text-[var(--ink)] sm:text-[26px]">
             {lead}{' '}
@@ -91,6 +101,39 @@ export function Topbar({
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+        {syncStatus === 'error' ? (
+          <button
+            type="button"
+            onClick={onRetrySave}
+            title="Nhấn để thử lưu lại lên Supabase"
+            className="hidden h-9 items-center gap-1.5 rounded-full bg-[var(--red-bg)] px-3 text-xs font-semibold text-[var(--red)] transition hover:brightness-110 sm:inline-flex"
+          >
+            <AlertCircle className="h-3.5 w-3.5" />
+            <span>Lỗi lưu · Thử lại</span>
+          </button>
+        ) : (
+          <span
+            title="Dữ liệu được lưu trực tiếp lên Supabase"
+            className={`hidden h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium sm:inline-flex ${
+              syncStatus === 'saving' || syncStatus === 'loading'
+                ? 'bg-[var(--brand-soft)] text-[var(--brand)]'
+                : 'bg-[var(--soft-2)] text-[var(--muted)]'
+            }`}
+          >
+            {syncStatus === 'saving' || syncStatus === 'loading' ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <span>Đang lưu...</span>
+              </>
+            ) : (
+              <>
+                <CheckCircle2 className="h-3.5 w-3.5 text-[var(--green)]" />
+                <span>Đã lưu Cloud</span>
+              </>
+            )}
+          </span>
+        )}
+
         <div className="flex h-10 items-center rounded-full border border-[var(--edge-card)] bg-[var(--soft-2)] px-1.5">
           <button
             type="button"

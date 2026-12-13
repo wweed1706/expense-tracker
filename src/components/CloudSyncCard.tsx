@@ -1,34 +1,30 @@
 import type { User } from '@supabase/supabase-js'
 import {
+  AlertCircle,
   CheckCircle2,
   Cloud,
-  CloudDownload,
-  CloudOff,
   CloudUpload,
+  Loader2,
   LogOut,
+  RefreshCw,
   Smartphone,
 } from 'lucide-react'
-import { useState } from 'react'
-import type { SyncStatus } from '../hooks/useCloudSync'
+import type { CloudSyncStatus } from '../hooks/useSupabaseFinance'
 
 interface CloudSyncCardProps {
-  isConfigured: boolean
-  user: User | null
-  status: SyncStatus
+  user: User
+  status: CloudSyncStatus
   lastSyncedAt: string | null
   errorMessage: string | null
   canInstallPwa: boolean
   isPwaInstalled: boolean
   onInstallPwa: () => void
-  onSignIn: (email: string, password: string) => Promise<void>
-  onSignUp: (email: string, password: string) => Promise<void>
   onSignOut: () => Promise<void>
-  onPushToCloud: () => Promise<void>
-  onPullFromCloud: () => Promise<void>
+  onSaveNow: () => Promise<boolean>
+  onReloadFromCloud: () => Promise<void>
 }
 
 export function CloudSyncCard({
-  isConfigured,
   user,
   status,
   lastSyncedAt,
@@ -36,58 +32,30 @@ export function CloudSyncCard({
   canInstallPwa,
   isPwaInstalled,
   onInstallPwa,
-  onSignIn,
-  onSignUp,
   onSignOut,
-  onPushToCloud,
-  onPullFromCloud,
+  onSaveNow,
+  onReloadFromCloud,
 }: CloudSyncCardProps) {
-  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-
-  const isBusy = status === 'syncing'
-
-  const handleAuthSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!email.trim() || password.length < 6) return
-    if (authMode === 'signin') {
-      await onSignIn(email.trim(), password)
-    } else {
-      await onSignUp(email.trim(), password)
-    }
-  }
+  const isBusy = status === 'loading' || status === 'saving'
+  const displayName =
+    (user.user_metadata?.full_name as string | undefined) || user.email
 
   return (
     <section className="claret-card rounded-[26px] p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div
-            className={`flex h-10 w-10 items-center justify-center rounded-full ${
-              isConfigured
-                ? 'bg-[var(--brand-soft)] text-[var(--brand)]'
-                : 'bg-[var(--soft-2)] text-[var(--muted)]'
-            }`}
-          >
-            {isConfigured ? (
-              <Cloud className="h-[18px] w-[18px]" />
-            ) : (
-              <CloudOff className="h-[18px] w-[18px]" />
-            )}
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--brand-soft)] text-[var(--brand)]">
+            <Cloud className="h-[18px] w-[18px]" />
           </div>
           <div>
             <h2 className="text-[18px] font-medium tracking-[-0.3px] text-[var(--ink)]">
-              Cloud Sync &{' '}
+              Tài khoản &{' '}
               <em className="font-serif-accent text-[1.12em] text-[var(--brand)]">
-                PWA
+                Supabase Cloud
               </em>
             </h2>
             <p className="text-xs text-[var(--muted)]">
-              {isConfigured
-                ? user
-                  ? `Đang kết nối: ${user.email}`
-                  : 'Đăng nhập để đồng bộ đa thiết bị qua Supabase'
-                : 'Đang chạy chế độ Offline-First (localStorage)'}
+              {displayName} ({user.email}) · Tự động lưu trực tiếp lên Supabase
             </p>
           </div>
         </div>
@@ -116,117 +84,77 @@ export function CloudSyncCard({
         </div>
       </div>
 
-      {!isConfigured ? (
-        <div className="mt-4 rounded-[18px] border border-[var(--line)] bg-[var(--soft)] p-3.5 text-xs text-[var(--ink-2)]">
-          <p className="font-semibold text-[var(--ink)]">
-            Kích hoạt đồng bộ đám mây Supabase (tùy chọn):
-          </p>
-          <ol className="mt-1.5 list-inside list-decimal space-y-1 text-[var(--muted)]">
-            <li>
-              Tạo dự án miễn phí tại Supabase và chạy file{' '}
-              <code className="rounded bg-[var(--soft-2)] px-1.5 py-0.5 text-[var(--ink)]">
-                supabase/schema.sql
-              </code>{' '}
-              trong SQL Editor (đã bật sẵn Row Level Security).
-            </li>
-            <li>
-              Sao chép{' '}
-              <code className="rounded bg-[var(--soft-2)] px-1.5 py-0.5 text-[var(--ink)]">
-                .env.example
-              </code>{' '}
-              thành{' '}
-              <code className="rounded bg-[var(--soft-2)] px-1.5 py-0.5 text-[var(--ink)]">
-                .env
-              </code>{' '}
-              và điền <code className="text-[var(--ink)]">VITE_SUPABASE_URL</code> +{' '}
-              <code className="text-[var(--ink)]">VITE_SUPABASE_ANON_KEY</code>.
-            </li>
-            <li>Khởi động lại server để đăng nhập và đồng bộ giữa máy tính & điện thoại.</li>
-          </ol>
-        </div>
-      ) : user ? (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-[var(--line)] bg-[var(--soft)] p-3.5">
-          <div className="flex flex-wrap items-center gap-2">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-[var(--line)] bg-[var(--soft)] p-3.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
+              status === 'error'
+                ? 'bg-[var(--red-bg)] text-[var(--red)]'
+                : status === 'saved'
+                  ? 'bg-[var(--green-bg)] text-[var(--green)]'
+                  : 'bg-[var(--brand-soft)] text-[var(--brand)]'
+            }`}
+          >
+            {status === 'saving' || status === 'loading' ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : status === 'error' ? (
+              <AlertCircle className="h-3.5 w-3.5" />
+            ) : (
+              <CheckCircle2 className="h-3.5 w-3.5" />
+            )}
+            <span>
+              {status === 'saving'
+                ? 'Đang lưu lên Supabase...'
+                : status === 'loading'
+                  ? 'Đang tải dữ liệu...'
+                  : status === 'error'
+                    ? 'Lỗi đồng bộ'
+                    : 'Đã đồng bộ Supabase'}
+            </span>
+          </span>
+
+          {lastSyncedAt && (
+            <span className="text-xs text-[var(--muted)]">
+              Cập nhật lúc {lastSyncedAt}
+            </span>
+          )}
+
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => void onReloadFromCloud()}
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--line-2)] bg-[var(--soft-2)] px-3 text-xs font-medium text-[var(--ink)] transition hover:bg-[var(--soft-3)] disabled:opacity-60"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>Tải lại từ Cloud</span>
+          </button>
+
+          {status === 'error' && (
             <button
               type="button"
               disabled={isBusy}
-              onClick={onPushToCloud}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--brand)] px-4 text-xs font-medium text-white shadow-sm shadow-[var(--brand)]/25 transition hover:brightness-110 disabled:opacity-60"
+              onClick={() => void onSaveNow()}
+              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--brand)] px-3 text-xs font-medium text-white transition hover:brightness-110 disabled:opacity-60"
             >
               <CloudUpload className="h-3.5 w-3.5" />
-              <span>{isBusy ? 'Đang đồng bộ...' : 'Đẩy lên Cloud'}</span>
+              <span>Thử lưu lại</span>
             </button>
-
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={onPullFromCloud}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--line-2)] bg-[var(--soft-2)] px-4 text-xs font-medium text-[var(--ink)] transition hover:bg-[var(--soft-3)] disabled:opacity-60"
-            >
-              <CloudDownload className="h-3.5 w-3.5" />
-              <span>Tải từ Cloud</span>
-            </button>
-
-            {lastSyncedAt && (
-              <span className="text-xs text-[var(--muted)]">
-                Đồng bộ lúc {lastSyncedAt}
-              </span>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={onSignOut}
-            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--red-bg)] px-3 text-xs font-medium text-[var(--red)] transition hover:brightness-110"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            <span>Đăng xuất</span>
-          </button>
+          )}
         </div>
-      ) : (
-        <form
-          onSubmit={handleAuthSubmit}
-          className="mt-4 grid grid-cols-1 gap-2 rounded-[18px] border border-[var(--line)] bg-[var(--soft)] p-3.5 sm:grid-cols-12"
+
+        <button
+          type="button"
+          onClick={() => void onSignOut()}
+          className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--red-bg)] px-3.5 text-xs font-medium text-[var(--red)] transition hover:brightness-110"
         >
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="Email tài khoản Supabase"
-            className="h-9 rounded-full border border-[var(--line)] bg-[var(--soft-2)] px-3.5 text-xs text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--brand)] focus:outline-none sm:col-span-4"
-          />
-          <input
-            type="password"
-            required
-            minLength={6}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Mật khẩu (≥ 6 ký tự)"
-            className="h-9 rounded-full border border-[var(--line)] bg-[var(--soft-2)] px-3.5 text-xs text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--brand)] focus:outline-none sm:col-span-4"
-          />
-          <button
-            type="submit"
-            disabled={isBusy}
-            className="h-9 rounded-full bg-[var(--brand)] px-4 text-xs font-medium text-white transition hover:brightness-110 disabled:opacity-60 sm:col-span-2"
-          >
-            {authMode === 'signin' ? 'Đăng nhập' : 'Đăng ký'}
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              setAuthMode((m) => (m === 'signin' ? 'signup' : 'signin'))
-            }
-            className="h-9 rounded-full border border-[var(--line-2)] px-3 text-xs font-medium text-[var(--muted)] transition hover:text-[var(--ink)] sm:col-span-2"
-          >
-            {authMode === 'signin' ? 'Tạo tài khoản' : 'Đã có tài khoản'}
-          </button>
-        </form>
-      )}
+          <LogOut className="h-3.5 w-3.5" />
+          <span>Đăng xuất</span>
+        </button>
+      </div>
 
       {errorMessage && (
         <p className="mt-2.5 text-xs font-medium text-[var(--red)]">
-          Lỗi: {errorMessage}
+          {errorMessage}
         </p>
       )}
     </section>

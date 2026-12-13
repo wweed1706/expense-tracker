@@ -2,6 +2,7 @@ import {
   ArrowLeftRight,
   BarChart3,
   LayoutDashboard,
+  LogOut,
   Moon,
   PiggyBank,
   Plus,
@@ -25,6 +26,7 @@ interface SidebarProps {
   theme: Theme
   onToggleTheme: () => void
   onOpenAddModal: () => void
+  onSignOut: () => void
   isOpenMobile: boolean
   onCloseMobile: () => void
 }
@@ -47,6 +49,7 @@ export function Sidebar({
   theme,
   onToggleTheme,
   onOpenAddModal,
+  onSignOut,
   isOpenMobile,
   onCloseMobile,
 }: SidebarProps) {
@@ -124,6 +127,16 @@ export function Sidebar({
               <Moon className="h-[18px] w-[18px]" />
             )}
           </button>
+
+          <button
+            type="button"
+            onClick={onSignOut}
+            title="Đăng xuất"
+            aria-label="Đăng xuất"
+            className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--on-dock)]/75 transition hover:bg-white/12 hover:text-[#ff9bb5]"
+          >
+            <LogOut className="h-[18px] w-[18px]" />
+          </button>
         </div>
       </aside>
 
@@ -186,7 +199,7 @@ export function Sidebar({
           </nav>
         </div>
 
-        <div className="border-t border-white/15 pt-4">
+        <div className="space-y-2 border-t border-white/15 pt-4">
           <button
             type="button"
             onClick={onToggleTheme}
@@ -198,6 +211,18 @@ export function Sidebar({
             ) : (
               <Moon className="h-4 w-4" />
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onCloseMobile()
+              onSignOut()
+            }}
+            className="flex w-full items-center justify-between rounded-full bg-white/8 px-4 py-2.5 text-xs font-medium text-[#ffb4c6] transition hover:bg-white/16"
+          >
+            <span>Đăng xuất</span>
+            <LogOut className="h-4 w-4" />
           </button>
         </div>
       </aside>

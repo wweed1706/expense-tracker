@@ -27,7 +27,7 @@ import { CategoryIcon } from './CategoryIcon'
 import { CloudSyncCard } from './CloudSyncCard'
 import { CurrencyInput } from './CurrencyInput'
 import type { User } from '@supabase/supabase-js'
-import type { SyncStatus } from '../hooks/useCloudSync'
+import type { CloudSyncStatus } from '../hooks/useSupabaseFinance'
 
 interface SettingsViewProps {
   monthLabel: string
@@ -47,16 +47,13 @@ interface SettingsViewProps {
   onResetSampleData: () => void
   onClearAllData: () => void
   cloudSync: {
-    isConfigured: boolean
-    user: User | null
-    status: SyncStatus
+    user: User
+    status: CloudSyncStatus
     lastSyncedAt: string | null
     errorMessage: string | null
-    signIn: (email: string, password: string) => Promise<void>
-    signUp: (email: string, password: string) => Promise<void>
     signOut: () => Promise<void>
-    pushToCloud: () => Promise<void>
-    pullFromCloud: () => Promise<void>
+    saveNow: () => Promise<boolean>
+    reloadFromCloud: () => Promise<void>
   }
   pwa: {
     canInstall: boolean
@@ -160,7 +157,6 @@ export function SettingsView({
   return (
     <div className="space-y-4">
       <CloudSyncCard
-        isConfigured={cloudSync.isConfigured}
         user={cloudSync.user}
         status={cloudSync.status}
         lastSyncedAt={cloudSync.lastSyncedAt}
@@ -168,11 +164,9 @@ export function SettingsView({
         canInstallPwa={pwa.canInstall}
         isPwaInstalled={pwa.isInstalled}
         onInstallPwa={pwa.onInstall}
-        onSignIn={cloudSync.signIn}
-        onSignUp={cloudSync.signUp}
         onSignOut={cloudSync.signOut}
-        onPushToCloud={cloudSync.pushToCloud}
-        onPullFromCloud={cloudSync.pullFromCloud}
+        onSaveNow={cloudSync.saveNow}
+        onReloadFromCloud={cloudSync.reloadFromCloud}
       />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
@@ -357,7 +351,7 @@ export function SettingsView({
               </em>
             </h2>
             <p className="mt-0.5 text-xs text-[var(--muted)]">
-              Hiện đang lưu {transactionCount} giao dịch trên trình duyệt
+              Hiện đang lưu {transactionCount} giao dịch trực tiếp trên Supabase
             </p>
           </div>
 
