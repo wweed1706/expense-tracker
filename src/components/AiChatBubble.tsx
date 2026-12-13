@@ -1,10 +1,14 @@
 import {
   AlertTriangle,
+  ArrowLeftRight,
+  Camera,
   CheckCircle2,
+  CornerDownLeft,
   Info,
   Loader2,
   RotateCcw,
   Send,
+  SlidersHorizontal,
   Sparkles,
   X,
 } from 'lucide-react'
@@ -15,16 +19,25 @@ import type {
   CategoryMeta,
   SavingsGoal,
   Transaction,
+  Wallet,
 } from '../types/transaction'
 import { getMonthKey, summarizeTransactions } from '../utils/finance'
+import { formatCurrency } from '../utils/format'
 import { buildSmartCoachReport } from '../utils/insights'
+import { parseQuickAddVietnamese } from '../utils/quickAddParser'
 
 interface AiChatBubbleProps {
   transactions: Transaction[]
   selectedDate: Date
+  categories: CategoryMeta[]
   categoryMap: Record<CategoryId, CategoryMeta>
+  wallets: Wallet[]
+  walletMap: Record<string, Wallet>
   monthlyBudget: number
   savingsGoals: SavingsGoal[]
+  onQuickSave: (tx: Omit<Transaction, 'id'>) => void
+  onOpenPrefilledModal: (draft: Omit<Transaction, 'id'>) => void
+  onOpenReceiptScanner: () => void
 }
 
 interface ChatMessage {
@@ -34,6 +47,7 @@ interface ChatMessage {
   tips?: string[]
   model?: string
   isError?: boolean
+  isSuccess?: boolean
 }
 
 interface AiCoachResponse {
@@ -47,16 +61,30 @@ interface AiCoachResponse {
 
 const QUICK_PROMPTS = [
   { label: 'Phân tích sâu tháng này', question: '' },
-  { label: 'Danh mục nào tốn nhất?', question: 'Danh mục nào mình đang chi tiêu nhiều nhất tháng này và nên tối ưu thế nào?' },
-  { label: 'Gợi ý tiết kiệm', question: 'Với thu chi hiện tại, mình nên điều chỉnh gì để tăng tỷ lệ tiết kiệm?' },
+  {
+    label: 'Danh mục nào tốn nhất?',
+    question:
+      'Danh mục nào mình đang chi tiêu nhiều nhất tháng này và nên tối ưu thế nào?',
+  },
+  {
+    label: 'Gợi ý tiết kiệm',
+    question:
+      'Với thu chi hiện tại, mình nên điều chỉnh gì để tăng tỷ lệ tiết kiệm?',
+  },
 ]
 
 export function AiChatBubble({
   transactions,
   selectedDate,
+  categories,
   categoryMap,
+  wallets,
+  walletMap,
   monthlyBudget,
   savingsGoals,
+  onQuickSave,
+  onOpenPrefilledModal,
+  onOpenReceiptScanner,
 }: AiChatBubbleProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [hasOpenedOnce, setHasOpenedOnce] = useState(false)
@@ -90,6 +118,20 @@ export function AiChatBubble({
     [report.insights],
   )
 
+  // Live Quick-Add NLP detection inside chat input
+  const parsedQuickAdd = useMemo(() => {
+    const trimmed = inputValue.trim()
+    if (!trimmed) return null
+    const parsed = parseQuickAddVietnamese(trimmed, categories, wallets)
+    const valid = Boolean(
+      parsed.amount &&
+        parsed.amount > 0 &&
+        (parsed.type !== 'transfer' ||
+          (parsed.toWalletId && parsed.toWalletId !== parsed.walletId)),
+    )
+    return valid ? parsed : null
+  }, [inputValue, categories, wallets])
+
   const monthLabel = `Tháng ${selectedDate.getMonth() + 1}/${selectedDate.getFullYear()}`
 
   useEffect(() => {
@@ -117,6 +159,63 @@ export function AiChatBubble({
       if (next) setHasOpenedOnce(true)
       return next
     })
+  }
+
+  const buildQuickAddPayload = (): Omit<Transaction, 'id'> | null => {
+    if (!parsedQuickAdd || !parsedQuickAdd.amount || parsedQuickAdd.amount <= 0) {
+      return null
+    }
+    return {
+      title: parsedQuickAdd.title,
+      amount: parsedQuickAdd.amount,
+      type: parsedQuickAdd.type,
+      category: parsedQuickAdd.category,
+      walletId: parsedQuickAdd.walletId,
+      toWalletId:
+        parsedQuickAdd.type === 'transfer' ? parsedQuickAdd.toWalletId : undefined,
+      date: parsedQuickAdd.date,
+    }
+  }
+
+  const handleSaveQuickAddFromChat = () => {
+    const payload = buildQuickAddPayload()
+    if (!payload) return
+
+    const rawText = inputValue.trim()
+    onQuickSave(payload)
+    setInputValue('')
+
+    const sourceName = payload.walletId
+      ? (walletMap[payload.walletId]?.name ?? 'Ví mặc định')
+      : 'Ví mặc định'
+    const destName = payload.toWalletId
+      ? (walletMap[payload.toWalletId]?.name ?? 'Ví nhận')
+      : ''
+    const catLabel = getCategoryMeta(categoryMap, payload.category).label
+
+    const confirmSummary =
+      payload.type === 'transfer'
+        ? `Đã chuyển ${formatCurrency(payload.amount)} từ ${sourceName} → ${destName} (${payload.date}).`
+        : `Đã lưu ${payload.type === 'income' ? 'Thu nhập' : 'Chi tiêu'}: "${payload.title}" · ${formatCurrency(payload.amount)} (${catLabel} · ${sourceName}).`
+
+    setMessages((prev) => [
+      ...prev,
+      { id: nextMessageId('user'), role: 'user', content: rawText },
+      {
+        id: nextMessageId('saved'),
+        role: 'assistant',
+        content: confirmSummary,
+        isSuccess: true,
+      },
+    ])
+  }
+
+  const handleEditQuickAddDetails = () => {
+    const payload = buildQuickAddPayload()
+    if (!payload) return
+    onOpenPrefilledModal(payload)
+    setInputValue('')
+    setIsOpen(false)
   }
 
   const sendToAi = async (displayText: string, question?: string) => {
@@ -220,6 +319,13 @@ export function AiChatBubble({
     e.preventDefault()
     const trimmed = inputValue.trim()
     if (!trimmed || aiLoading) return
+
+    // If user typed a Quick-Add transaction phrase (contains amount), save directly
+    if (parsedQuickAdd) {
+      handleSaveQuickAddFromChat()
+      return
+    }
+
     setInputValue('')
     void sendToAi(trimmed, trimmed)
   }
@@ -231,13 +337,23 @@ export function AiChatBubble({
         ? 'bg-[var(--brand-soft)] text-[var(--brand)]'
         : 'bg-[var(--red-bg)] text-[var(--red)]'
 
+  const previewSourceWallet = parsedQuickAdd
+    ? walletMap[parsedQuickAdd.walletId]
+    : undefined
+  const previewDestWallet = parsedQuickAdd?.toWalletId
+    ? walletMap[parsedQuickAdd.toWalletId]
+    : undefined
+  const previewCatMeta = parsedQuickAdd
+    ? getCategoryMeta(categoryMap, parsedQuickAdd.category)
+    : undefined
+
   return (
     <>
       {/* Expanded Floating Chat Popup */}
       {isOpen && (
         <section
           aria-label="Trợ lý tài chính AI"
-          className="claret-modal claret-modal-enter fixed right-4 bottom-20 z-40 flex max-h-[min(76vh,580px)] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-[26px] sm:right-5 sm:bottom-22 sm:w-[390px]"
+          className="claret-modal claret-modal-enter fixed right-4 bottom-20 z-40 flex max-h-[min(78vh,600px)] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-[26px] sm:right-5 sm:bottom-22 sm:w-[400px]"
         >
           {/* Header */}
           <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3.5">
@@ -297,7 +413,7 @@ export function AiChatBubble({
             {/* Built-in Instant Statistical Insights Bubble */}
             <div className="rounded-[20px] rounded-tl-[6px] border border-[var(--line)] bg-[var(--soft)] p-3.5">
               <p className="text-xs font-semibold text-[var(--ink)]">
-                Xin chào! Đây là phân tích nhanh {monthLabel.toLowerCase()} của bạn:
+                Xin chào! Bạn có thể gõ giao dịch nhanh (vd: &ldquo;cà phê 55k momo&rdquo;), quét hóa đơn hoặc hỏi phân tích {monthLabel.toLowerCase()}:
               </p>
               <div className="mt-2.5 space-y-2">
                 {report.insights.map((item) => {
@@ -360,22 +476,29 @@ export function AiChatBubble({
                     className={`max-w-[90%] rounded-[18px] rounded-bl-[6px] px-3.5 py-2.5 text-xs leading-relaxed ${
                       msg.isError
                         ? 'bg-[var(--red-bg)] font-medium text-[var(--red)]'
-                        : 'border border-[var(--brand)]/20 bg-[var(--brand-soft)]/45 text-[var(--ink)]'
+                        : msg.isSuccess
+                          ? 'flex items-start gap-2 bg-[var(--green-bg)] font-medium text-[var(--green)]'
+                          : 'border border-[var(--brand)]/20 bg-[var(--brand-soft)]/45 text-[var(--ink)]'
                     }`}
                   >
-                    <p>{msg.content}</p>
-                    {msg.tips && msg.tips.length > 0 && (
-                      <ul className="mt-2 list-inside list-disc space-y-1 text-[11px] text-[var(--ink-2)]">
-                        {msg.tips.map((tip, idx) => (
-                          <li key={idx}>{tip}</li>
-                        ))}
-                      </ul>
+                    {msg.isSuccess && (
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     )}
-                    {msg.model && (
-                      <p className="mt-1.5 text-[10px] text-[var(--muted)]">
-                        {msg.model}
-                      </p>
-                    )}
+                    <div>
+                      <p>{msg.content}</p>
+                      {msg.tips && msg.tips.length > 0 && (
+                        <ul className="mt-2 list-inside list-disc space-y-1 text-[11px] text-[var(--ink-2)]">
+                          {msg.tips.map((tip, idx) => (
+                            <li key={idx}>{tip}</li>
+                          ))}
+                        </ul>
+                      )}
+                      {msg.model && (
+                        <p className="mt-1.5 text-[10px] text-[var(--muted)]">
+                          {msg.model}
+                        </p>
+                      )}
+                    </div>
                   </div>
                 </div>
               ),
@@ -391,8 +514,82 @@ export function AiChatBubble({
             )}
           </div>
 
-          {/* Quick Prompt Chips */}
+          {/* Live Quick-Add Preview (when user types an amount) */}
+          {parsedQuickAdd && parsedQuickAdd.amount && (
+            <div className="border-t border-[var(--line)] bg-[var(--soft)] px-3.5 py-2">
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold ${
+                    parsedQuickAdd.type === 'income'
+                      ? 'bg-[var(--green-bg)] text-[var(--green)]'
+                      : parsedQuickAdd.type === 'transfer'
+                        ? 'bg-[var(--blue-bg)] text-[var(--blue)]'
+                        : 'bg-[var(--brand-soft)] text-[var(--brand)]'
+                  }`}
+                >
+                  {parsedQuickAdd.type === 'transfer' && (
+                    <ArrowLeftRight className="h-3 w-3" />
+                  )}
+                  {parsedQuickAdd.type === 'income'
+                    ? 'Thu nhập'
+                    : parsedQuickAdd.type === 'transfer'
+                      ? 'Chuyển ví'
+                      : 'Chi tiêu'}
+                </span>
+                <span className="max-w-[140px] truncate font-semibold text-[var(--ink)]">
+                  {parsedQuickAdd.title}
+                </span>
+                <span className="font-bold tabular-nums text-[var(--brand)]">
+                  {formatCurrency(parsedQuickAdd.amount)}
+                </span>
+                {parsedQuickAdd.type === 'transfer' ? (
+                  <span className="rounded-full bg-[var(--soft-2)] px-2 py-0.5 text-[10px] text-[var(--ink-2)]">
+                    {previewSourceWallet?.name ?? 'Ví nguồn'} →{' '}
+                    {previewDestWallet?.name ?? 'Ví nhận'}
+                  </span>
+                ) : (
+                  <>
+                    {previewCatMeta && (
+                      <span className="rounded-full bg-[var(--soft-2)] px-2 py-0.5 text-[10px] text-[var(--ink-2)]">
+                        {previewCatMeta.label}
+                      </span>
+                    )}
+                    {previewSourceWallet && (
+                      <span className="rounded-full border border-[var(--line)] px-2 py-0.5 text-[10px] text-[var(--muted)]">
+                        {previewSourceWallet.name}
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
+              <div className="mt-1.5 flex items-center justify-between gap-2">
+                <span className="text-[10px] text-[var(--muted)]">
+                  Nhấn Enter để lưu nhanh · {parsedQuickAdd.date}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleEditQuickAddDetails}
+                  className="inline-flex items-center gap-1 rounded-full border border-[var(--line-2)] px-2 py-0.5 text-[10px] font-medium text-[var(--ink-2)] transition hover:bg-[var(--soft-2)]"
+                >
+                  <SlidersHorizontal className="h-2.5 w-2.5" />
+                  <span>Chỉnh chi tiết</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Quick Prompt & Action Chips */}
           <div className="flex gap-1.5 overflow-x-auto border-t border-[var(--line)] px-3.5 pt-2.5 pb-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setInputValue('cà phê 55k momo')
+                inputRef.current?.focus()
+              }}
+              className="shrink-0 rounded-full border border-[var(--brand)]/35 bg-[var(--brand-soft)]/50 px-2.5 py-1 text-[11px] font-medium text-[var(--brand)] transition hover:bg-[var(--brand-soft)]"
+            >
+              + Nhập nhanh (55k)
+            </button>
             {QUICK_PROMPTS.map((chip) => (
               <button
                 key={chip.label}
@@ -406,28 +603,45 @@ export function AiChatBubble({
             ))}
           </div>
 
-          {/* Input Bar */}
+          {/* Unified Composer Bar (Quick-Add + Receipt OCR + AI Chat) */}
           <form
             onSubmit={handleSubmit}
             className="flex items-center gap-2 px-3.5 pt-1.5 pb-3.5"
           >
+            <button
+              type="button"
+              onClick={() => {
+                setIsOpen(false)
+                onOpenReceiptScanner()
+              }}
+              title="Quét ảnh hóa đơn bằng AI Vision"
+              aria-label="Quét ảnh hóa đơn"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--line-2)] bg-[var(--soft)] text-[var(--brand)] transition hover:bg-[var(--soft-2)]"
+            >
+              <Camera className="h-4 w-4" />
+            </button>
+
             <input
               ref={inputRef}
               type="text"
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
-              placeholder="Hỏi trợ lý tài chính..."
+              placeholder='Nhập "cà phê 55k momo" hoặc hỏi AI...'
               disabled={aiLoading}
-              className="h-10 min-w-0 flex-1 rounded-full border border-[var(--line-2)] bg-[var(--soft)] px-4 text-xs text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--brand)] focus:outline-none disabled:opacity-60"
+              className="h-10 min-w-0 flex-1 rounded-full border border-[var(--line-2)] bg-[var(--soft)] px-3.5 text-xs text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--brand)] focus:outline-none disabled:opacity-60"
             />
+
             <button
               type="submit"
               disabled={aiLoading || !inputValue.trim()}
-              aria-label="Gửi câu hỏi"
+              aria-label={parsedQuickAdd ? 'Lưu giao dịch nhanh' : 'Gửi câu hỏi'}
+              title={parsedQuickAdd ? 'Lưu giao dịch nhanh (Enter)' : 'Gửi câu hỏi'}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--brand)] text-white shadow-sm shadow-[var(--brand)]/25 transition hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {aiLoading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
+              ) : parsedQuickAdd ? (
+                <CornerDownLeft className="h-4 w-4" />
               ) : (
                 <Send className="h-4 w-4" />
               )}
@@ -442,7 +656,7 @@ export function AiChatBubble({
         onClick={handleToggle}
         aria-label={isOpen ? 'Đóng trợ lý tài chính AI' : 'Mở trợ lý tài chính AI'}
         aria-expanded={isOpen}
-        title="Trợ lý tài chính AI"
+        title="Trợ lý tài chính AI · Nhập nhanh & Quét hóa đơn"
         className="claret-card-brand fixed right-4 bottom-4 z-40 flex h-14 w-14 items-center justify-center rounded-full shadow-lg transition-transform duration-200 hover:scale-105 active:scale-95 sm:right-5 sm:bottom-5"
       >
         {isOpen ? (

@@ -3,7 +3,6 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { AiChatBubble } from './components/AiChatBubble'
 import { CashflowChart } from './components/CashflowChart'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
-import { QuickAddBar } from './components/QuickAddBar'
 import { Sidebar, type DashboardTab } from './components/Sidebar'
 import { SpendingDonutCard } from './components/SpendingDonutCard'
 import { SummaryCards, type PeriodComparison } from './components/SummaryCards'
@@ -691,16 +690,6 @@ function App() {
           <main key={activeTab} className="claret-view-enter flex-1 space-y-4">
             {activeTab === 'overview' && (
               <>
-                <QuickAddBar
-                  categories={categories}
-                  categoryMap={categoryMap}
-                  wallets={wallets}
-                  walletMap={walletMap}
-                  onQuickSave={(tx) => handleSaveTransaction(tx)}
-                  onOpenPrefilledModal={handleOpenPrefilledModal}
-                  onOpenReceiptScanner={() => setIsReceiptModalOpen(true)}
-                />
-
                 <SummaryCards
                   balance={summary.balance}
                   totalIncome={summary.totalIncome}
@@ -925,9 +914,15 @@ function App() {
       <AiChatBubble
         transactions={transactions}
         selectedDate={selectedDate}
+        categories={categories}
         categoryMap={categoryMap}
+        wallets={wallets}
+        walletMap={walletMap}
         monthlyBudget={monthlyBudget}
         savingsGoals={savingsGoals}
+        onQuickSave={(tx) => handleSaveTransaction(tx)}
+        onOpenPrefilledModal={handleOpenPrefilledModal}
+        onOpenReceiptScanner={() => setIsReceiptModalOpen(true)}
       />
 
       {toast && (
