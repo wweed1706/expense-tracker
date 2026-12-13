@@ -52,6 +52,44 @@ export interface AiCompletionParams {
   userPrompt: string
   imageBase64?: string
   imageMimeType?: string
+  maxOutputTokens?: number
+}
+
+function buildGeminiGenerationConfig(
+  model: string,
+  maxOutputTokens: number,
+  includeThinking: boolean,
+): Record<string, unknown> {
+  const config: Record<string, unknown> = {
+    temperature: 0.2,
+    maxOutputTokens,
+    responseMimeType: 'application/json',
+  }
+
+  if (includeThinking) {
+    const lower = model.toLowerCase()
+    if (lower.includes('gemini-3')) {
+      config.thinkingConfig = { thinkingLevel: 'minimal' }
+    } else if (lower.includes('gemini-2.5')) {
+      config.thinkingConfig = { thinkingBudget: 0 }
+    }
+  }
+
+  return config
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = 25_000,
+): Promise<Response> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    return await fetch(url, { ...init, signal: controller.signal })
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 export async function callAiJson<T>(params: AiCompletionParams): Promise<T> {
@@ -60,6 +98,7 @@ export async function callAiJson<T>(params: AiCompletionParams): Promise<T> {
     throw new Error('AI_NOT_CONFIGURED')
   }
 
+  const maxTokens = params.maxOutputTokens ?? 512
   let rawText: string
 
   if (cfg.provider === 'gemini') {
@@ -74,18 +113,26 @@ export async function callAiJson<T>(params: AiCompletionParams): Promise<T> {
       })
     }
 
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: params.systemPrompt }] },
-        contents: [{ role: 'user', parts }],
-        generationConfig: {
-          temperature: 0.2,
-          responseMimeType: 'application/json',
-        },
-      }),
-    })
+    const requestGemini = (includeThinking: boolean) =>
+      fetchWithTimeout(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: params.systemPrompt }] },
+          contents: [{ role: 'user', parts }],
+          generationConfig: buildGeminiGenerationConfig(
+            cfg.model,
+            maxTokens,
+            includeThinking,
+          ),
+        }),
+      })
+
+    let res = await requestGemini(true)
+    if (res.status === 400) {
+      // Fallback if a specific model variant rejects thinkingConfig
+      res = await requestGemini(false)
+    }
 
     if (!res.ok) {
       const errText = await res.text()
@@ -110,7 +157,7 @@ export async function callAiJson<T>(params: AiCompletionParams): Promise<T> {
           ]
         : params.userPrompt
 
-    const res = await fetch(`${cfg.baseUrl}/chat/completions`, {
+    const res = await fetchWithTimeout(`${cfg.baseUrl}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -119,6 +166,7 @@ export async function callAiJson<T>(params: AiCompletionParams): Promise<T> {
       body: JSON.stringify({
         model: cfg.model,
         temperature: 0.2,
+        max_tokens: maxTokens,
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: params.systemPrompt },
