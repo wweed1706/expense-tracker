@@ -20,6 +20,15 @@ import {
   type FinanceState,
 } from '../lib/financeRepo'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
+import {
+  ACTIVITY_THROTTLE_MS,
+  LAST_ACTIVITY_STORAGE_KEY,
+  clearLastActivity,
+  getRemainingSessionMs,
+  isSessionExpired,
+  readLastActivity,
+  writeLastActivity,
+} from '../utils/sessionTimeout'
 import type {
   CategoryId,
   CategoryMeta,
@@ -63,11 +72,13 @@ export function useSupabaseFinance() {
   const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>('loading')
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [sessionExpired, setSessionExpired] = useState(false)
 
   const userRef = useRef<User | null>(null)
   const stateRef = useRef<FinanceState>(state)
   const inflightCountRef = useRef(0)
   const failedOpRef = useRef<(() => Promise<void>) | null>(null)
+  const expiringRef = useRef(false)
 
   useEffect(() => {
     userRef.current = user
@@ -164,13 +175,30 @@ export function useSupabaseFinance() {
     if (!supabase) return
     let active = true
 
-    supabase.auth.getSession().then(({ data }) => {
+    supabase.auth.getSession().then(async ({ data }) => {
       if (!active) return
-      handleAuthUserChange(data.session?.user ?? null)
+      const sessionUser = data.session?.user ?? null
+      if (sessionUser) {
+        const lastActivity = readLastActivity()
+        if (isSessionExpired(lastActivity)) {
+          clearLastActivity()
+          setSessionExpired(true)
+          await supabase!.auth.signOut()
+          if (!active) return
+          handleAuthUserChange(null)
+          return
+        }
+        writeLastActivity()
+      }
+      handleAuthUserChange(sessionUser)
     })
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return
+      if (event === 'SIGNED_IN' && session?.user) {
+        writeLastActivity()
+        setSessionExpired(false)
+      }
       handleAuthUserChange(session?.user ?? null)
     })
 
@@ -179,6 +207,99 @@ export function useSupabaseFinance() {
       listener.subscription.unsubscribe()
     }
   }, [handleAuthUserChange])
+
+  // Idle session timeout (30 minutes without user activity)
+  useEffect(() => {
+    if (!supabase || !user) return
+
+    let timeoutId: number | null = null
+    let lastWriteAt = readLastActivity() ?? writeLastActivity()
+
+    const triggerExpire = () => {
+      if (expiringRef.current) return
+      expiringRef.current = true
+      clearLastActivity()
+      setSessionExpired(true)
+      void supabase!.auth.signOut().finally(() => {
+        expiringRef.current = false
+      })
+    }
+
+    const scheduleExpiry = (referenceTime: number) => {
+      if (timeoutId !== null) window.clearTimeout(timeoutId)
+      const remainingMs = getRemainingSessionMs(referenceTime)
+      if (remainingMs <= 0) {
+        triggerExpire()
+        return
+      }
+      timeoutId = window.setTimeout(() => {
+        const latest = readLastActivity() ?? referenceTime
+        if (isSessionExpired(latest)) {
+          triggerExpire()
+        } else {
+          scheduleExpiry(latest)
+        }
+      }, remainingMs)
+    }
+
+    const recordActivity = () => {
+      const now = Date.now()
+      const latest = readLastActivity() ?? lastWriteAt
+      if (isSessionExpired(latest, now)) {
+        triggerExpire()
+        return
+      }
+      if (now - lastWriteAt < ACTIVITY_THROTTLE_MS) return
+      lastWriteAt = writeLastActivity(now)
+      scheduleExpiry(lastWriteAt)
+    }
+
+    const checkOnResume = () => {
+      if (document.visibilityState === 'hidden') return
+      const latest = readLastActivity() ?? lastWriteAt
+      if (isSessionExpired(latest)) {
+        triggerExpire()
+      } else {
+        lastWriteAt = latest
+        scheduleExpiry(latest)
+      }
+    }
+
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== LAST_ACTIVITY_STORAGE_KEY || !event.newValue) return
+      const parsed = Number(event.newValue)
+      if (Number.isFinite(parsed) && parsed > 0) {
+        lastWriteAt = parsed
+        scheduleExpiry(parsed)
+      }
+    }
+
+    scheduleExpiry(lastWriteAt)
+
+    const activityEvents: Array<keyof WindowEventMap> = [
+      'pointerdown',
+      'keydown',
+      'wheel',
+      'touchstart',
+      'mousemove',
+    ]
+    activityEvents.forEach((eventName) => {
+      window.addEventListener(eventName, recordActivity, { passive: true })
+    })
+    window.addEventListener('focus', checkOnResume)
+    window.addEventListener('storage', handleStorage)
+    document.addEventListener('visibilitychange', checkOnResume)
+
+    return () => {
+      if (timeoutId !== null) window.clearTimeout(timeoutId)
+      activityEvents.forEach((eventName) => {
+        window.removeEventListener(eventName, recordActivity)
+      })
+      window.removeEventListener('focus', checkOnResume)
+      window.removeEventListener('storage', handleStorage)
+      document.removeEventListener('visibilitychange', checkOnResume)
+    }
+  }, [user])
 
   // Auto-retry failed mutation on reconnect & warn on beforeunload if saving
   useEffect(() => {
@@ -469,6 +590,8 @@ export function useSupabaseFinance() {
     if (!supabase) return { error: 'Chưa cấu hình Supabase.' }
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) return { error: translateAuthError(error.message) }
+    writeLastActivity()
+    setSessionExpired(false)
     return { error: null }
   }, [])
 
@@ -532,6 +655,8 @@ export function useSupabaseFinance() {
   }, [])
 
   const signOut = useCallback(async () => {
+    clearLastActivity()
+    setSessionExpired(false)
     if (!supabase) return
     await supabase.auth.signOut()
   }, [])
@@ -541,6 +666,7 @@ export function useSupabaseFinance() {
     user,
     authLoading,
     dataReady,
+    sessionExpired,
     state,
     syncStatus,
     lastSyncedAt,

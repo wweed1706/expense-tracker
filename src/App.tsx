@@ -1,5 +1,6 @@
 import { Loader2, RotateCcw, X } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { AiChatBubble } from './components/AiChatBubble'
 import { CashflowChart } from './components/CashflowChart'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
 import { QuickAddBar } from './components/QuickAddBar'
@@ -625,6 +626,7 @@ function App() {
       >
         <AuthScreen
           isConfigured={cloud.isConfigured}
+          sessionExpired={cloud.sessionExpired}
           theme={theme}
           onToggleTheme={toggleTheme}
           onSignIn={cloud.signIn}
@@ -829,7 +831,6 @@ function App() {
                   transactions={transactions}
                   selectedDate={selectedDate}
                   categoryMap={categoryMap}
-                  monthlyBudget={monthlyBudget}
                   savingsGoals={savingsGoals}
                   onAddGoal={handleAddGoal}
                   onContributeGoal={handleContributeGoal}
@@ -921,10 +922,18 @@ function App() {
         </Suspense>
       )}
 
+      <AiChatBubble
+        transactions={transactions}
+        selectedDate={selectedDate}
+        categoryMap={categoryMap}
+        monthlyBudget={monthlyBudget}
+        savingsGoals={savingsGoals}
+      />
+
       {toast && (
         <div
           role="status"
-          className="claret-modal claret-toast-enter fixed right-5 bottom-5 z-50 flex items-center gap-3 rounded-full py-2.5 pl-4 pr-3 text-sm text-[var(--ink)]"
+          className="claret-modal claret-toast-enter fixed right-4 bottom-22 z-50 flex items-center gap-3 rounded-full py-2.5 pl-4 pr-3 text-sm text-[var(--ink)] sm:right-5"
         >
           <span className="max-w-64 truncate text-xs font-medium">
             {toast.message}

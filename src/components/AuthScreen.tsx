@@ -1,6 +1,7 @@
 import {
   ArrowRight,
   CheckCircle2,
+  Clock,
   Cloud,
   Eye,
   EyeOff,
@@ -14,9 +15,11 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import type { Theme } from '../hooks/useTheme'
+import { SESSION_TIMEOUT_MINUTES } from '../utils/sessionTimeout'
 
 interface AuthScreenProps {
   isConfigured: boolean
+  sessionExpired?: boolean
   theme: Theme
   onToggleTheme: () => void
   onSignIn: (email: string, password: string) => Promise<{ error: string | null }>
@@ -30,6 +33,7 @@ interface AuthScreenProps {
 
 export function AuthScreen({
   isConfigured,
+  sessionExpired = false,
   theme,
   onToggleTheme,
   onSignIn,
@@ -256,6 +260,18 @@ export function AuthScreen({
                       : 'Đăng ký miễn phí để bắt đầu quản lý thu chi trực tiếp trên Supabase.'}
                   </p>
                 </div>
+
+                {sessionExpired && !errorMessage && !infoMessage && (
+                  <div
+                    role="status"
+                    className="mt-4 flex items-start gap-2 rounded-[16px] border border-[var(--line-2)] bg-[var(--soft-2)] px-4 py-2.5 text-xs font-medium text-[var(--ink-2)]"
+                  >
+                    <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--brand)]" />
+                    <span>
+                      Phiên đăng nhập đã hết hạn sau {SESSION_TIMEOUT_MINUTES} phút không thao tác. Vui lòng đăng nhập lại.
+                    </span>
+                  </div>
+                )}
 
                 <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
                   {mode === 'signup' && (

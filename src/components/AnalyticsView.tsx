@@ -8,7 +8,6 @@ import type {
 } from '../types/transaction'
 import { DailySpendingChart, type TrendPoint } from './DailySpendingChart'
 import { SavingsGoalsCard } from './SavingsGoalsCard'
-import { SmartCoachCard } from './SmartCoachCard'
 import { SpendingDonutCard } from './SpendingDonutCard'
 import { SummaryCards, type PeriodComparison } from './SummaryCards'
 
@@ -16,7 +15,6 @@ interface AnalyticsViewProps {
   transactions: Transaction[]
   selectedDate: Date
   categoryMap: Record<CategoryId, CategoryMeta>
-  monthlyBudget: number
   savingsGoals: SavingsGoal[]
   onAddGoal: (goal: Omit<SavingsGoal, 'id'>) => void
   onContributeGoal: (id: string, amount: number) => void
@@ -68,7 +66,6 @@ export function AnalyticsView({
   transactions,
   selectedDate,
   categoryMap,
-  monthlyBudget,
   savingsGoals,
   onAddGoal,
   onContributeGoal,
@@ -296,14 +293,6 @@ export function AnalyticsView({
           />
         </div>
       </div>
-
-      <SmartCoachCard
-        transactions={transactions}
-        selectedDate={selectedDate}
-        categoryMap={categoryMap}
-        monthlyBudget={monthlyBudget}
-        savingsGoals={savingsGoals}
-      />
 
       <SavingsGoalsCard
         goals={savingsGoals}
