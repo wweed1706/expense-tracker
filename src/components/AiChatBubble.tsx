@@ -579,14 +579,14 @@ export function AiChatBubble({
           )}
 
           {/* Quick Prompt & Action Chips */}
-          <div className="flex gap-1.5 overflow-x-auto border-t border-[var(--line)] px-3.5 pt-2.5 pb-1.5">
+          <div className="flex flex-wrap gap-1.5 border-t border-[var(--line)] px-3.5 pt-2.5 pb-2">
             <button
               type="button"
               onClick={() => {
                 setInputValue('cà phê 55k momo')
                 inputRef.current?.focus()
               }}
-              className="shrink-0 rounded-full border border-[var(--brand)]/35 bg-[var(--brand-soft)]/50 px-2.5 py-1 text-[11px] font-medium text-[var(--brand)] transition hover:bg-[var(--brand-soft)]"
+              className="rounded-full border border-[var(--brand)]/35 bg-[var(--brand-soft)]/50 px-2.5 py-1 text-[11px] font-medium text-[var(--brand)] transition hover:bg-[var(--brand-soft)]"
             >
               + Nhập nhanh (55k)
             </button>
@@ -596,7 +596,7 @@ export function AiChatBubble({
                 type="button"
                 disabled={aiLoading}
                 onClick={() => void sendToAi(chip.label, chip.question)}
-                className="shrink-0 rounded-full border border-[var(--line-2)] bg-[var(--soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink-2)] transition hover:border-[var(--brand)]/40 hover:bg-[var(--brand-soft)]/50 hover:text-[var(--brand)] disabled:opacity-50"
+                className="rounded-full border border-[var(--line-2)] bg-[var(--soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink-2)] transition hover:border-[var(--brand)]/40 hover:bg-[var(--brand-soft)]/50 hover:text-[var(--brand)] disabled:opacity-50"
               >
                 {chip.label}
               </button>
