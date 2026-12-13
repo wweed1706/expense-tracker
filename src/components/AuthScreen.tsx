@@ -11,7 +11,6 @@ import {
   ShieldCheck,
   Sun,
   User,
-  Wallet,
 } from 'lucide-react'
 import { useState } from 'react'
 import type { Theme } from '../hooks/useTheme'
@@ -147,8 +146,12 @@ export function AuthScreen({
           <div className="claret-dock flex flex-col justify-between rounded-[26px] p-6 text-[var(--on-dock)] sm:p-8 lg:col-span-5">
             <div>
               <div className="inline-flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--brand)] text-white shadow-md shadow-black/30">
-                  <Wallet className="h-5 w-5" />
+                <div className="h-11 w-11 overflow-hidden rounded-[13px] shadow-md shadow-black/35">
+                  <img
+                    src="/icon-192.png"
+                    alt="ExpenseFlow"
+                    className="h-full w-full object-cover"
+                  />
                 </div>
                 <div>
                   <p className="text-base font-semibold tracking-tight text-white">

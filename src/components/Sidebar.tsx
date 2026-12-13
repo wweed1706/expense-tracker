@@ -8,7 +8,6 @@ import {
   Plus,
   Settings,
   Sun,
-  Wallet,
   X,
 } from 'lucide-react'
 import type { Theme } from '../hooks/useTheme'
@@ -71,9 +70,13 @@ export function Sidebar({
             onClick={() => handleNavClick('overview')}
             title="ExpenseFlow · Tổng quan"
             aria-label="ExpenseFlow"
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--brand)] text-white shadow-md shadow-black/30 transition hover:scale-105"
+            className="h-11 w-11 overflow-hidden rounded-[13px] shadow-md shadow-black/35 transition hover:scale-105"
           >
-            <Wallet className="h-[18px] w-[18px]" />
+            <img
+              src="/icon-192.png"
+              alt="ExpenseFlow"
+              className="h-full w-full object-cover"
+            />
           </button>
 
           <nav className="flex flex-col items-center gap-2">
@@ -157,8 +160,12 @@ export function Sidebar({
         <div>
           <div className="flex items-center justify-between pb-5">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--brand)] text-white">
-                <Wallet className="h-5 w-5" />
+              <div className="h-10 w-10 overflow-hidden rounded-[12px] shadow-md shadow-black/30">
+                <img
+                  src="/icon-192.png"
+                  alt="ExpenseFlow"
+                  className="h-full w-full object-cover"
+                />
               </div>
               <div>
                 <p className="text-sm font-semibold tracking-tight text-white">

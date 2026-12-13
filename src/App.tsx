@@ -1,4 +1,4 @@
-import { Loader2, RotateCcw, Wallet, X } from 'lucide-react'
+import { Loader2, RotateCcw, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AddTransactionModal } from './components/AddTransactionModal'
 import { AnalyticsView } from './components/AnalyticsView'
@@ -508,8 +508,12 @@ function App() {
     return (
       <div className="claret-room flex min-h-screen items-center justify-center p-4">
         <div className="claret-card flex flex-col items-center gap-3 rounded-[28px] px-8 py-7 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--brand)] text-white shadow-md shadow-[var(--brand)]/30">
-            <Wallet className="h-5 w-5" />
+          <div className="h-12 w-12 overflow-hidden rounded-[14px] shadow-md shadow-[var(--brand)]/30">
+            <img
+              src="/icon-192.png"
+              alt="ExpenseFlow"
+              className="h-full w-full object-cover"
+            />
           </div>
           <div className="flex items-center gap-2 text-sm font-medium text-[var(--ink)]">
             <Loader2 className="h-4 w-4 animate-spin text-[var(--brand)]" />
