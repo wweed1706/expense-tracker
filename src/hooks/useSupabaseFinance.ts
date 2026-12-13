@@ -93,6 +93,8 @@ export function useSupabaseFinance() {
   const userRef = useRef<User | null>(null)
   const stateRef = useRef<FinanceState>(state)
   const saveTimerRef = useRef<number | null>(null)
+  const dirtyRef = useRef(false)
+  const saveSeqRef = useRef(0)
 
   useEffect(() => {
     userRef.current = user
@@ -104,6 +106,7 @@ export function useSupabaseFinance() {
 
   const persistSnapshot = useCallback(async (userId: string, nextState: FinanceState) => {
     if (!supabase) return false
+    const seq = ++saveSeqRef.current
     setSyncStatus('saving')
     setErrorMessage(null)
 
@@ -122,12 +125,19 @@ export function useSupabaseFinance() {
       { onConflict: 'user_id' },
     )
 
+    // Ignore stale response if a newer save has already started or user changed
+    if (seq !== saveSeqRef.current || userRef.current?.id !== userId) {
+      return !error
+    }
+
     if (error) {
+      dirtyRef.current = true
       setSyncStatus('error')
       setErrorMessage(`Không thể lưu lên Supabase: ${error.message}`)
       return false
     }
 
+    dirtyRef.current = false
     setSyncStatus('saved')
     setLastSyncedAt(new Date().toLocaleTimeString('vi-VN'))
     return true
@@ -191,6 +201,7 @@ export function useSupabaseFinance() {
       setAuthLoading(false)
 
       if (!nextUser) {
+        dirtyRef.current = false
         const empty = createEmptyFinanceState()
         setState(empty)
         stateRef.current = empty
@@ -230,15 +241,51 @@ export function useSupabaseFinance() {
   }, [handleAuthUserChange])
 
   useEffect(() => {
+    const flushIfDirty = () => {
+      const activeUser = userRef.current
+      if (!activeUser || !dirtyRef.current) return
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current)
+        saveTimerRef.current = null
+      }
+      void persistSnapshot(activeUser.id, stateRef.current)
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushIfDirty()
+      }
+    }
+
+    const handleOnline = () => {
+      flushIfDirty()
+    }
+
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (dirtyRef.current || saveTimerRef.current !== null) {
+        flushIfDirty()
+        e.preventDefault()
+        e.returnValue = ''
+      }
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('beforeunload', handleBeforeUnload)
+
     return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('beforeunload', handleBeforeUnload)
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
     }
-  }, [])
+  }, [persistSnapshot])
 
   const scheduleSave = useCallback(
     (nextState: FinanceState) => {
       const activeUser = userRef.current
       if (!activeUser) return
+      dirtyRef.current = true
       setSyncStatus('saving')
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current)
       saveTimerRef.current = window.setTimeout(() => {

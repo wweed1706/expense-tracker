@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type {
   CategoryId,
   CategoryMeta,
@@ -44,14 +44,27 @@ export function AddTransactionModal({
       new Date().toISOString().slice(0, 10),
   )
   const [note, setNote] = useState(() => editingTransaction?.note ?? '')
+  const dialogRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     if (!isOpen) return
+    const previousActive = document.activeElement as HTMLElement | null
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+
+    // Focus the first text/number input inside the modal for fast keyboard entry
+    const firstInput = dialogRef.current?.querySelector<HTMLInputElement>('input')
+    firstInput?.focus()
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+      document.body.style.overflow = previousOverflow
+      previousActive?.focus()
+    }
   }, [isOpen, onClose])
 
   if (!isOpen) return null
@@ -95,7 +108,10 @@ export function AddTransactionModal({
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="claret-modal claret-modal-enter w-full max-w-md rounded-[30px] p-6">
+      <div
+        ref={dialogRef}
+        className="claret-modal claret-modal-enter w-full max-w-md rounded-[30px] p-6"
+      >
         <div className="flex items-center justify-between">
           <h2
             id="transaction-modal-title"

@@ -188,7 +188,7 @@ export function TransactionList({
                     onClick={() => onEditTransaction(tx)}
                     aria-label={`Sửa ${tx.title}`}
                     title="Chỉnh sửa"
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted)] opacity-100 transition hover:bg-[var(--soft-3)] hover:text-[var(--ink)] sm:opacity-0 sm:group-hover:opacity-100"
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted)] opacity-100 transition hover:bg-[var(--soft-3)] hover:text-[var(--ink)] focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--brand)] sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
                   >
                     <Pencil className="h-3.5 w-3.5" />
                   </button>
@@ -198,7 +198,7 @@ export function TransactionList({
                     onClick={() => onDeleteTransaction(tx.id)}
                     aria-label={`Xóa ${tx.title}`}
                     title="Xóa"
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted)] opacity-100 transition hover:bg-[var(--red-bg)] hover:text-[var(--red)] sm:opacity-0 sm:group-hover:opacity-100"
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted)] opacity-100 transition hover:bg-[var(--red-bg)] hover:text-[var(--red)] focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--brand)] sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>

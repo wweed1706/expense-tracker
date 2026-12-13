@@ -1,17 +1,41 @@
 import { Loader2, RotateCcw, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { AddTransactionModal } from './components/AddTransactionModal'
-import { AnalyticsView } from './components/AnalyticsView'
-import { AuthScreen } from './components/AuthScreen'
-import { BudgetGrid } from './components/BudgetGrid'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { CashflowChart } from './components/CashflowChart'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
-import { SettingsView } from './components/SettingsView'
 import { Sidebar, type DashboardTab } from './components/Sidebar'
 import { SpendingDonutCard } from './components/SpendingDonutCard'
 import { SummaryCards, type PeriodComparison } from './components/SummaryCards'
 import { Topbar } from './components/Topbar'
 import { TransactionList } from './components/TransactionList'
+
+const AuthScreen = lazy(() =>
+  import('./components/AuthScreen').then((m) => ({ default: m.AuthScreen })),
+)
+const AnalyticsView = lazy(() =>
+  import('./components/AnalyticsView').then((m) => ({ default: m.AnalyticsView })),
+)
+const BudgetGrid = lazy(() =>
+  import('./components/BudgetGrid').then((m) => ({ default: m.BudgetGrid })),
+)
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView })),
+)
+const AddTransactionModal = lazy(() =>
+  import('./components/AddTransactionModal').then((m) => ({
+    default: m.AddTransactionModal,
+  })),
+)
+
+function ViewFallback() {
+  return (
+    <div className="claret-card flex min-h-[320px] items-center justify-center rounded-[26px] p-8">
+      <div className="flex items-center gap-2 text-xs font-medium text-[var(--muted)]">
+        <Loader2 className="h-4 w-4 animate-spin text-[var(--brand)]" />
+        <span>Đang tải giao diện...</span>
+      </div>
+    </div>
+  )
+}
 import {
   buildCategoryMap,
   createInitialTransactions,
@@ -531,14 +555,22 @@ function App() {
   // 2. Auth Gate: must sign up / sign in before accessing the app
   if (!cloud.user) {
     return (
-      <AuthScreen
-        isConfigured={cloud.isConfigured}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        onSignIn={cloud.signIn}
-        onSignUp={cloud.signUp}
-        onResendConfirmation={cloud.resendConfirmation}
-      />
+      <Suspense
+        fallback={
+          <div className="claret-room flex min-h-screen items-center justify-center p-4">
+            <ViewFallback />
+          </div>
+        }
+      >
+        <AuthScreen
+          isConfigured={cloud.isConfigured}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onSignIn={cloud.signIn}
+          onSignUp={cloud.signUp}
+          onResendConfirmation={cloud.resendConfirmation}
+        />
+      </Suspense>
     )
   }
 
@@ -651,92 +683,100 @@ function App() {
             )}
 
             {activeTab === 'budgets' && (
-              <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-                <div className="xl:col-span-8">
-                  <BudgetGrid
-                    transactions={monthlyTransactions}
-                    categories={categories}
-                    categoryBudgets={categoryBudgets}
-                    onUpdateCategoryBudget={handleUpdateCategoryBudget}
-                  />
+              <Suspense fallback={<ViewFallback />}>
+                <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+                  <div className="xl:col-span-8">
+                    <BudgetGrid
+                      transactions={monthlyTransactions}
+                      categories={categories}
+                      categoryBudgets={categoryBudgets}
+                      onUpdateCategoryBudget={handleUpdateCategoryBudget}
+                    />
+                  </div>
+                  <div className="xl:col-span-4">
+                    <CategoryBreakdown
+                      transactions={monthlyTransactions}
+                      categoryMap={categoryMap}
+                      totalExpense={summary.totalExpense}
+                      monthlyBudget={monthlyBudget}
+                      onUpdateMonthlyBudget={handleUpdateMonthlyBudget}
+                    />
+                  </div>
                 </div>
-                <div className="xl:col-span-4">
-                  <CategoryBreakdown
-                    transactions={monthlyTransactions}
-                    categoryMap={categoryMap}
-                    totalExpense={summary.totalExpense}
-                    monthlyBudget={monthlyBudget}
-                    onUpdateMonthlyBudget={handleUpdateMonthlyBudget}
-                  />
-                </div>
-              </div>
+              </Suspense>
             )}
 
             {activeTab === 'analytics' && (
-              <AnalyticsView
-                transactions={transactions}
-                selectedDate={selectedDate}
-                categoryMap={categoryMap}
-                savingsGoals={savingsGoals}
-                onAddGoal={handleAddGoal}
-                onContributeGoal={handleContributeGoal}
-                onDeleteGoal={handleDeleteGoal}
-              />
+              <Suspense fallback={<ViewFallback />}>
+                <AnalyticsView
+                  transactions={transactions}
+                  selectedDate={selectedDate}
+                  categoryMap={categoryMap}
+                  savingsGoals={savingsGoals}
+                  onAddGoal={handleAddGoal}
+                  onContributeGoal={handleContributeGoal}
+                  onDeleteGoal={handleDeleteGoal}
+                />
+              </Suspense>
             )}
 
             {activeTab === 'settings' && (
-              <SettingsView
-                monthLabel={monthLabel}
-                categories={categories}
-                categoryMap={categoryMap}
-                recurringItems={recurringItems}
-                transactionCount={transactions.length}
-                onAddCategory={handleAddCategory}
-                onDeleteCategory={handleDeleteCategory}
-                onAddRecurring={handleAddRecurring}
-                onToggleRecurring={handleToggleRecurring}
-                onDeleteRecurring={handleDeleteRecurring}
-                onApplyRecurringToMonth={handleApplyRecurringToMonth}
-                onExportCsv={handleExportCsv}
-                onExportJson={handleExportJson}
-                onImportJson={handleImportJson}
-                onResetSampleData={handleResetSampleData}
-                onClearAllData={handleClearAllData}
-                cloudSync={{
-                  user: cloud.user,
-                  status: cloud.syncStatus,
-                  lastSyncedAt: cloud.lastSyncedAt,
-                  errorMessage: cloud.errorMessage,
-                  signOut: handleSignOut,
-                  saveNow: cloud.saveNow,
-                  reloadFromCloud: cloud.reloadFromCloud,
-                }}
-                pwa={{
-                  canInstall: pwa.canInstall,
-                  isInstalled: pwa.isInstalled,
-                  onInstall: () => {
-                    void pwa.promptInstall()
-                  },
-                }}
-              />
+              <Suspense fallback={<ViewFallback />}>
+                <SettingsView
+                  monthLabel={monthLabel}
+                  categories={categories}
+                  categoryMap={categoryMap}
+                  recurringItems={recurringItems}
+                  transactionCount={transactions.length}
+                  onAddCategory={handleAddCategory}
+                  onDeleteCategory={handleDeleteCategory}
+                  onAddRecurring={handleAddRecurring}
+                  onToggleRecurring={handleToggleRecurring}
+                  onDeleteRecurring={handleDeleteRecurring}
+                  onApplyRecurringToMonth={handleApplyRecurringToMonth}
+                  onExportCsv={handleExportCsv}
+                  onExportJson={handleExportJson}
+                  onImportJson={handleImportJson}
+                  onResetSampleData={handleResetSampleData}
+                  onClearAllData={handleClearAllData}
+                  cloudSync={{
+                    user: cloud.user,
+                    status: cloud.syncStatus,
+                    lastSyncedAt: cloud.lastSyncedAt,
+                    errorMessage: cloud.errorMessage,
+                    signOut: handleSignOut,
+                    saveNow: cloud.saveNow,
+                    reloadFromCloud: cloud.reloadFromCloud,
+                  }}
+                  pwa={{
+                    canInstall: pwa.canInstall,
+                    isInstalled: pwa.isInstalled,
+                    onInstall: () => {
+                      void pwa.promptInstall()
+                    },
+                  }}
+                />
+              </Suspense>
             )}
           </main>
         </div>
       </div>
 
       {isModalOpen && (
-        <AddTransactionModal
-          key={editingTransaction?.id ?? `new-${defaultModalDate}`}
-          isOpen={isModalOpen}
-          categories={categories}
-          editingTransaction={editingTransaction}
-          defaultDate={defaultModalDate}
-          onClose={() => {
-            setIsModalOpen(false)
-            setEditingTransaction(null)
-          }}
-          onSave={handleSaveTransaction}
-        />
+        <Suspense fallback={null}>
+          <AddTransactionModal
+            key={editingTransaction?.id ?? `new-${defaultModalDate}`}
+            isOpen={isModalOpen}
+            categories={categories}
+            editingTransaction={editingTransaction}
+            defaultDate={defaultModalDate}
+            onClose={() => {
+              setIsModalOpen(false)
+              setEditingTransaction(null)
+            }}
+            onSave={handleSaveTransaction}
+          />
+        </Suspense>
       )}
 
       {toast && (
