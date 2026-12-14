@@ -1,6 +1,7 @@
 import {
   ArrowLeftRight,
   BarChart3,
+  HandCoins,
   LayoutDashboard,
   LogOut,
   Moon,
@@ -17,6 +18,7 @@ export type DashboardTab =
   | 'overview'
   | 'wallets'
   | 'transactions'
+  | 'debts'
   | 'budgets'
   | 'analytics'
   | 'settings'
@@ -40,6 +42,7 @@ const NAV_ITEMS: {
   { id: 'overview', label: 'Tổng quan', icon: LayoutDashboard },
   { id: 'wallets', label: 'Ví tiền', icon: Wallet },
   { id: 'transactions', label: 'Giao dịch', icon: ArrowLeftRight },
+  { id: 'debts', label: 'Sổ nợ & Cho vay', icon: HandCoins },
   { id: 'budgets', label: 'Ngân sách', icon: PiggyBank },
   { id: 'analytics', label: 'Báo cáo', icon: BarChart3 },
   { id: 'settings', label: 'Cài đặt & Dữ liệu', icon: Settings },

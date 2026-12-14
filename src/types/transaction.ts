@@ -75,6 +75,22 @@ export interface SavingsGoal {
   deadline?: string // YYYY-MM-DD
 }
 
+export type DebtType = 'lend' | 'borrow'
+export type DebtStatus = 'open' | 'settled'
+
+export interface DebtItem {
+  id: string
+  type: DebtType // 'lend' = Cho vay (Phải thu), 'borrow' = Đi vay (Phải trả)
+  personName: string
+  amount: number
+  paidAmount: number
+  walletId?: string
+  dueDate?: string // YYYY-MM-DD
+  note?: string
+  status: DebtStatus
+  createdAt?: string
+}
+
 export type AnalyticsPeriod = 'month' | 'quarter' | 'year'
 
 export interface AppBackupData {
@@ -87,4 +103,5 @@ export interface AppBackupData {
   categories: CategoryMeta[]
   recurringItems: RecurringItem[]
   savingsGoals?: SavingsGoal[]
+  debts?: DebtItem[]
 }

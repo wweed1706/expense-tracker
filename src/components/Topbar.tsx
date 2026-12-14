@@ -19,6 +19,7 @@ interface TopbarProps {
   theme: Theme
   userLabel: string
   syncStatus: CloudSyncStatus
+  realtimeConnected?: boolean
   onRetrySave: () => void
   onToggleTheme: () => void
   onPrevMonth: () => void
@@ -31,6 +32,7 @@ const TAB_HEADINGS: Record<DashboardTab, { lead: string; accent: string }> = {
   overview: { lead: 'Tổng quan', accent: 'tài chính' },
   wallets: { lead: 'Quản lý', accent: 'ví tiền' },
   transactions: { lead: 'Danh sách', accent: 'giao dịch' },
+  debts: { lead: 'Sổ nợ &', accent: 'cho vay' },
   budgets: { lead: 'Ngân sách', accent: 'trong tháng' },
   analytics: { lead: 'Báo cáo', accent: 'dòng tiền' },
   settings: { lead: 'Cài đặt &', accent: 'dữ liệu' },
@@ -66,6 +68,7 @@ export function Topbar({
   theme,
   userLabel,
   syncStatus,
+  realtimeConnected = false,
   onRetrySave,
   onToggleTheme,
   onPrevMonth,
@@ -130,6 +133,15 @@ export function Topbar({
               <>
                 <CheckCircle2 className="h-3.5 w-3.5 text-[var(--green)]" />
                 <span>Đã lưu Cloud</span>
+                {realtimeConnected && (
+                  <span
+                    title="Đang bật đồng bộ đa thiết bị thời gian thực (Realtime)"
+                    className="ml-0.5 inline-flex items-center gap-1 rounded-full bg-[var(--green-bg)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--green)]"
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--green)]" />
+                    Live
+                  </span>
+                )}
               </>
             )}
           </span>

@@ -4,6 +4,7 @@ import {
   clearUserTransactions,
   createEmptyFinanceState,
   deleteCategoryById,
+  deleteDebtById,
   deleteRecurringById,
   deleteSavingsGoalById,
   deleteTransactionById,
@@ -11,6 +12,7 @@ import {
   loadOrMigrateFinance,
   replaceAllUserData,
   upsertCategory,
+  upsertDebt,
   upsertRecurringItem,
   upsertSavingsGoal,
   upsertTransaction,
@@ -32,6 +34,7 @@ import {
 import type {
   CategoryId,
   CategoryMeta,
+  DebtItem,
   RecurringItem,
   SavingsGoal,
   Transaction,
@@ -73,12 +76,15 @@ export function useSupabaseFinance() {
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [sessionExpired, setSessionExpired] = useState(false)
+  const [realtimeConnected, setRealtimeConnected] = useState(false)
 
   const userRef = useRef<User | null>(null)
   const stateRef = useRef<FinanceState>(state)
   const inflightCountRef = useRef(0)
   const failedOpRef = useRef<(() => Promise<void>) | null>(null)
   const expiringRef = useRef(false)
+  const lastLocalMutationAtRef = useRef(0)
+  const realtimeTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
     userRef.current = user
@@ -89,11 +95,13 @@ export function useSupabaseFinance() {
   }, [state])
 
   const runCloudMutation = useCallback(async (op: () => Promise<void>) => {
+    lastLocalMutationAtRef.current = Date.now()
     inflightCountRef.current += 1
     setSyncStatus('saving')
     setErrorMessage(null)
     try {
       await op()
+      lastLocalMutationAtRef.current = Date.now()
       failedOpRef.current = null
       inflightCountRef.current = Math.max(0, inflightCountRef.current - 1)
       if (inflightCountRef.current === 0) {
@@ -324,6 +332,59 @@ export function useSupabaseFinance() {
     }
   }, [runCloudMutation])
 
+  // Supabase Realtime multi-device sync subscription
+  useEffect(() => {
+    if (!supabase || !user) return
+
+    const client = supabase
+    const userId = user.id
+    const tables = [
+      'transactions',
+      'wallets',
+      'debts',
+      'savings_goals',
+      'user_settings',
+    ]
+
+    const scheduleRemoteRefresh = () => {
+      if (Date.now() - lastLocalMutationAtRef.current < 1000) return
+      if (realtimeTimerRef.current) window.clearTimeout(realtimeTimerRef.current)
+      realtimeTimerRef.current = window.setTimeout(() => {
+        realtimeTimerRef.current = null
+        if (userRef.current?.id === userId) {
+          void loadUserData(user)
+        }
+      }, 400)
+    }
+
+    let channel = client.channel(`finance-realtime-${userId}`)
+    for (const table of tables) {
+      channel = channel.on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table,
+          filter: `user_id=eq.${userId}`,
+        },
+        scheduleRemoteRefresh,
+      )
+    }
+
+    channel.subscribe((status) => {
+      setRealtimeConnected(status === 'SUBSCRIBED')
+    })
+
+    return () => {
+      setRealtimeConnected(false)
+      if (realtimeTimerRef.current) {
+        window.clearTimeout(realtimeTimerRef.current)
+        realtimeTimerRef.current = null
+      }
+      void client.removeChannel(channel)
+    }
+  }, [user, loadUserData])
+
   // --- Row-Level Mutations (Optimistic UI + Direct SQL CRUD) ---
 
   const saveTransaction = useCallback(
@@ -536,6 +597,40 @@ export function useSupabaseFinance() {
     [runCloudMutation],
   )
 
+  const saveDebt = useCallback(
+    (debt: DebtItem, isEdit: boolean) => {
+      setState((prev) => {
+        const nextDebts = isEdit
+          ? prev.debts.map((d) => (d.id === debt.id ? debt : d))
+          : [debt, ...prev.debts]
+        const next = { ...prev, debts: nextDebts }
+        stateRef.current = next
+        return next
+      })
+      const activeUser = userRef.current
+      if (!supabase || !activeUser) return
+      void runCloudMutation(() => upsertDebt(supabase!, activeUser.id, debt))
+    },
+    [runCloudMutation],
+  )
+
+  const removeDebt = useCallback(
+    (id: string) => {
+      setState((prev) => {
+        const next = {
+          ...prev,
+          debts: prev.debts.filter((d) => d.id !== id),
+        }
+        stateRef.current = next
+        return next
+      })
+      const activeUser = userRef.current
+      if (!supabase || !activeUser) return
+      void runCloudMutation(() => deleteDebtById(supabase!, activeUser.id, id))
+    },
+    [runCloudMutation],
+  )
+
   const saveBudgets = useCallback(
     (nextMonthlyBudget: number, nextCategoryBudgets: Record<string, number>) => {
       setState((prev) => {
@@ -669,6 +764,7 @@ export function useSupabaseFinance() {
     sessionExpired,
     state,
     syncStatus,
+    realtimeConnected,
     lastSyncedAt,
     errorMessage,
     saveTransaction,
@@ -683,6 +779,8 @@ export function useSupabaseFinance() {
     removeRecurring,
     saveGoal,
     removeGoal,
+    saveDebt,
+    removeDebt,
     saveBudgets,
     replaceAllData,
     saveNow,

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import type { Transaction, Wallet } from '../../types/transaction'
+import type { DebtItem, Transaction, Wallet } from '../../types/transaction'
 import { parseBackupJson } from '../backup'
 import {
   buildSixMonthCashflow,
   calcPctDelta,
   computeWalletBalances,
   getMonthKey,
+  summarizeDebts,
   summarizeTransactions,
 } from '../finance'
 
@@ -157,6 +158,45 @@ describe('finance helpers', () => {
     expect(result.byId['w-bank'].currentBalance).toBe(13_000_000)
     expect(result.byId['w-momo'].currentBalance).toBe(2_700_000)
     expect(result.totalNetWorth).toBe(15_700_000)
+  })
+
+  it('summarizes open, overdue, and settled debts accurately', () => {
+    const debts: DebtItem[] = [
+      {
+        id: 'd1',
+        type: 'lend',
+        personName: 'Minh',
+        amount: 2_000_000,
+        paidAmount: 500_000,
+        dueDate: '2026-12-10', // overdue
+        status: 'open',
+      },
+      {
+        id: 'd2',
+        type: 'borrow',
+        personName: 'Lan',
+        amount: 1_000_000,
+        paidAmount: 0,
+        dueDate: '2026-12-20',
+        status: 'open',
+      },
+      {
+        id: 'd3',
+        type: 'lend',
+        personName: 'Hùng',
+        amount: 500_000,
+        paidAmount: 500_000,
+        status: 'settled',
+      },
+    ]
+
+    const sum = summarizeDebts(debts, '2026-12-14')
+    expect(sum.totalToReceive).toBe(1_500_000)
+    expect(sum.totalToPay).toBe(1_000_000)
+    expect(sum.netDebtPosition).toBe(500_000)
+    expect(sum.openCount).toBe(2)
+    expect(sum.overdueCount).toBe(1)
+    expect(sum.settledCount).toBe(1)
   })
 })
 

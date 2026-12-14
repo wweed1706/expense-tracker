@@ -147,6 +147,7 @@ export function parseBackupJson(rawText: string): AppBackupData | null {
       savingsGoals: Array.isArray(parsed.savingsGoals)
         ? parsed.savingsGoals
         : undefined,
+      debts: Array.isArray(parsed.debts) ? parsed.debts : undefined,
     }
   } catch {
     return null

@@ -11,6 +11,9 @@ import type {
   CategoryId,
   CategoryMeta,
   CategoryTransactionType,
+  DebtItem,
+  DebtStatus,
+  DebtType,
   IconName,
   RecurringItem,
   SavingsGoal,
@@ -29,6 +32,7 @@ export interface FinanceState {
   categories: CategoryMeta[]
   recurringItems: RecurringItem[]
   savingsGoals: SavingsGoal[]
+  debts: DebtItem[]
 }
 
 export function createEmptyFinanceState(): FinanceState {
@@ -40,6 +44,7 @@ export function createEmptyFinanceState(): FinanceState {
     categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })),
     recurringItems: [],
     savingsGoals: [],
+    debts: [],
   }
 }
 
@@ -100,6 +105,20 @@ interface SavingsGoalRow {
   saved_amount: number
   color: string
   deadline: string | null
+}
+
+interface DebtRow {
+  id: string
+  user_id: string
+  type: DebtType
+  person_name: string
+  amount: number
+  paid_amount: number
+  wallet_id: string | null
+  due_date: string | null
+  note: string | null
+  status: DebtStatus
+  created_at?: string
 }
 
 interface UserSettingsRow {
@@ -219,9 +238,43 @@ const toGoalRow = (userId: string, g: SavingsGoal): SavingsGoalRow => ({
   deadline: g.deadline ?? null,
 })
 
+const toDebt = (r: DebtRow): DebtItem => ({
+  id: r.id,
+  type: r.type,
+  personName: r.person_name,
+  amount: Number(r.amount) || 0,
+  paidAmount: Number(r.paid_amount) || 0,
+  walletId: r.wallet_id ?? undefined,
+  dueDate: r.due_date ?? undefined,
+  note: r.note ?? undefined,
+  status: r.status,
+  createdAt: r.created_at,
+})
+
+const toDebtRow = (userId: string, d: DebtItem): DebtRow => ({
+  id: d.id,
+  user_id: userId,
+  type: d.type,
+  person_name: d.personName,
+  amount: Math.round(d.amount),
+  paid_amount: Math.round(d.paidAmount),
+  wallet_id: d.walletId ?? null,
+  due_date: d.dueDate ?? null,
+  note: d.note ?? null,
+  status: d.status,
+})
+
+function isMissingTableError(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false
+  return err.code === 'PGRST205' || Boolean(err.message?.includes('schema cache'))
+}
+
 function formatDbError(err: { code?: string; message: string }): string {
-  if (err.code === 'PGRST205' || err.message.includes('schema cache')) {
-    return 'Chưa chạy SQL chuẩn hóa v2 trên Supabase. Hãy chạy file supabase/schema_v2_normalized.sql trong SQL Editor.'
+  if (isMissingTableError(err)) {
+    if (err.message.includes('debts')) {
+      return 'Chưa tạo bảng Sổ nợ trên Supabase. Hãy chạy file supabase/schema_v3_debts_realtime.sql trong SQL Editor.'
+    }
+    return 'Chưa chạy SQL chuẩn hóa trên Supabase. Hãy chạy file supabase/schema_v2_normalized.sql trong SQL Editor.'
   }
   return err.message
 }
@@ -232,7 +285,7 @@ export async function loadOrMigrateFinance(
   client: SupabaseClient,
   userId: string,
 ): Promise<{ state: FinanceState; updatedAt: string | null; migrated: boolean }> {
-  const [settingsRes, walletsRes, categoriesRes, txRes, recRes, goalsRes] =
+  const [settingsRes, walletsRes, categoriesRes, txRes, recRes, goalsRes, debtsRes] =
     await Promise.all([
       client.from('user_settings').select('*').eq('user_id', userId).maybeSingle(),
       client.from('wallets').select('*').eq('user_id', userId).order('created_at', { ascending: true }),
@@ -240,6 +293,7 @@ export async function loadOrMigrateFinance(
       client.from('transactions').select('*').eq('user_id', userId).order('date', { ascending: false }),
       client.from('recurring_items').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
       client.from('savings_goals').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
+      client.from('debts').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
     ])
 
   const firstErr =
@@ -253,6 +307,12 @@ export async function loadOrMigrateFinance(
   if (firstErr) {
     throw new Error(formatDbError(firstErr))
   }
+
+  // Gracefully allow dashboard to load even before schema_v3_debts_realtime.sql is run
+  const debts =
+    debtsRes.error && isMissingTableError(debtsRes.error)
+      ? []
+      : ((debtsRes.data as DebtRow[] | null) ?? []).map(toDebt)
 
   const settings = settingsRes.data as UserSettingsRow | null
   if (settings) {
@@ -274,6 +334,7 @@ export async function loadOrMigrateFinance(
         transactions,
         recurringItems,
         savingsGoals,
+        debts,
         monthlyBudget: Number(settings.monthly_budget) || DEFAULT_MONTHLY_BUDGET,
         categoryBudgets:
           settings.category_budgets && Object.keys(settings.category_budgets).length > 0
@@ -337,6 +398,7 @@ export async function loadOrMigrateFinance(
       savingsGoals: Array.isArray(legacyPayload.savingsGoals)
         ? legacyPayload.savingsGoals
         : [],
+      debts: Array.isArray(legacyPayload.debts) ? legacyPayload.debts : [],
     }
   } else {
     initialState = {
@@ -521,6 +583,30 @@ export async function deleteSavingsGoalById(
   if (error) throw new Error(formatDbError(error))
 }
 
+export async function upsertDebt(
+  client: SupabaseClient,
+  userId: string,
+  debt: DebtItem,
+) {
+  const { error } = await client
+    .from('debts')
+    .upsert(toDebtRow(userId, debt), { onConflict: 'user_id,id' })
+  if (error) throw new Error(formatDbError(error))
+}
+
+export async function deleteDebtById(
+  client: SupabaseClient,
+  userId: string,
+  id: string,
+) {
+  const { error } = await client
+    .from('debts')
+    .delete()
+    .eq('user_id', userId)
+    .eq('id', id)
+  if (error) throw new Error(formatDbError(error))
+}
+
 export async function upsertUserSettings(
   client: SupabaseClient,
   userId: string,
@@ -554,6 +640,7 @@ export async function replaceAllUserData(
     client.from('categories').delete().eq('user_id', userId),
     client.from('recurring_items').delete().eq('user_id', userId),
     client.from('savings_goals').delete().eq('user_id', userId),
+    client.from('debts').delete().eq('user_id', userId),
   ])
 
   const ops: PromiseLike<{ error: { code?: string; message: string } | null }>[] = [
@@ -610,6 +697,15 @@ export async function replaceAllUserData(
       client
         .from('savings_goals')
         .upsert(nextState.savingsGoals.map((g) => toGoalRow(userId, g)), {
+          onConflict: 'user_id,id',
+        }),
+    )
+  }
+  if (nextState.debts.length > 0) {
+    ops.push(
+      client
+        .from('debts')
+        .upsert(nextState.debts.map((d) => toDebtRow(userId, d)), {
           onConflict: 'user_id,id',
         }),
     )

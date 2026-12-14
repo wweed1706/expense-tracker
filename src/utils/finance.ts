@@ -1,5 +1,5 @@
 import type { MonthlyCashflowPoint } from '../data/mockData'
-import type { Transaction, Wallet } from '../types/transaction'
+import type { DebtItem, Transaction, Wallet } from '../types/transaction'
 
 export interface FinanceSummary {
   balance: number
@@ -143,4 +143,54 @@ export function computeWalletBalances(
   const totalNetWorth = items.reduce((sum, item) => sum + item.currentBalance, 0)
 
   return { items, byId: map, totalNetWorth }
+}
+
+export interface DebtSummary {
+  totalToReceive: number
+  totalToPay: number
+  netDebtPosition: number
+  openCount: number
+  overdueCount: number
+  settledCount: number
+}
+
+export function summarizeDebts(
+  debts: DebtItem[],
+  todayIso: string = new Date().toISOString().slice(0, 10),
+): DebtSummary {
+  let totalToReceive = 0
+  let totalToPay = 0
+  let openCount = 0
+  let overdueCount = 0
+  let settledCount = 0
+
+  for (const debt of debts) {
+    const remaining = Math.max(0, debt.amount - debt.paidAmount)
+    const isSettled = debt.status === 'settled' || remaining === 0
+
+    if (isSettled) {
+      settledCount += 1
+      continue
+    }
+
+    openCount += 1
+    if (debt.type === 'lend') {
+      totalToReceive += remaining
+    } else {
+      totalToPay += remaining
+    }
+
+    if (debt.dueDate && debt.dueDate < todayIso) {
+      overdueCount += 1
+    }
+  }
+
+  return {
+    totalToReceive,
+    totalToPay,
+    netDebtPosition: totalToReceive - totalToPay,
+    openCount,
+    overdueCount,
+    settledCount,
+  }
 }

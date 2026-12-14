@@ -1,6 +1,7 @@
 import { Loader2, RotateCcw, X } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { AiChatBubble } from './components/AiChatBubble'
+import { BudgetAlertBanner } from './components/BudgetAlertBanner'
 import { CashflowChart } from './components/CashflowChart'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
 import { Sidebar, type DashboardTab } from './components/Sidebar'
@@ -27,6 +28,7 @@ import { useTheme } from './hooks/useTheme'
 import type {
   CategoryId,
   CategoryMeta,
+  DebtItem,
   RecurringItem,
   SavingsGoal,
   Transaction,
@@ -38,6 +40,10 @@ import {
   exportTransactionsToCsv,
   parseBackupJson,
 } from './utils/backup'
+import {
+  checkTransactionBudgetImpact,
+  computeBudgetAlerts,
+} from './utils/budgetAlerts'
 import {
   buildSixMonthCashflow,
   calcPctDelta,
@@ -51,6 +57,9 @@ const AuthScreen = lazy(() =>
 )
 const WalletsView = lazy(() =>
   import('./components/WalletsView').then((m) => ({ default: m.WalletsView })),
+)
+const DebtsView = lazy(() =>
+  import('./components/DebtsView').then((m) => ({ default: m.DebtsView })),
 )
 const AnalyticsView = lazy(() =>
   import('./components/AnalyticsView').then((m) => ({ default: m.AnalyticsView })),
@@ -101,6 +110,7 @@ function App() {
     categories,
     recurringItems,
     savingsGoals,
+    debts,
   } = cloud.state
 
   const [activeTab, setActiveTab] = useState<DashboardTab>('overview')
@@ -150,9 +160,10 @@ function App() {
       '1': 'overview',
       '2': 'wallets',
       '3': 'transactions',
-      '4': 'budgets',
-      '5': 'analytics',
-      '6': 'settings',
+      '4': 'debts',
+      '5': 'budgets',
+      '6': 'analytics',
+      '7': 'settings',
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -257,6 +268,17 @@ function App() {
     [monthlyTransactions],
   )
 
+  const budgetAlerts = useMemo(
+    () =>
+      computeBudgetAlerts(
+        monthlyTransactions,
+        categories,
+        monthlyBudget,
+        categoryBudgets,
+      ),
+    [monthlyTransactions, categories, monthlyBudget, categoryBudgets],
+  )
+
   const momComparison = useMemo<PeriodComparison>(() => {
     let prevIncome = 0
     let prevExpense = 0
@@ -333,9 +355,23 @@ function App() {
     data: Omit<Transaction, 'id'>,
     editingId?: string,
   ) => {
+    const budgetWarn =
+      data.date.startsWith(monthKey) && data.type === 'expense'
+        ? checkTransactionBudgetImpact(
+            monthlyTransactions,
+            data,
+            editingId,
+            categoryMap[data.category]?.label ?? data.category,
+            categoryBudgets[data.category] ?? 0,
+          )
+        : null
+
     if (editingId) {
       cloud.saveTransaction({ ...data, id: editingId }, true)
-      showToast({ message: `Đã cập nhật "${data.title}"` })
+      showToast(
+        { message: budgetWarn ?? `Đã cập nhật "${data.title}"` },
+        budgetWarn ? 6000 : 4500,
+      )
       return
     }
 
@@ -344,12 +380,16 @@ function App() {
       id: `tx-${Date.now()}`,
     }
     cloud.saveTransaction(created, false)
-    showToast({
-      message:
-        data.type === 'transfer'
-          ? `Đã chuyển tiền: "${data.title}"`
-          : `Đã thêm "${data.title}"`,
-    })
+    showToast(
+      {
+        message:
+          budgetWarn ??
+          (data.type === 'transfer'
+            ? `Đã chuyển tiền: "${data.title}"`
+            : `Đã thêm "${data.title}"`),
+      },
+      budgetWarn ? 6000 : 4500,
+    )
   }
 
   const handleDeleteTransaction = (id: string) => {
@@ -512,6 +552,69 @@ function App() {
     }
   }
 
+  const handleSaveDebt = (debt: DebtItem, isEdit: boolean) => {
+    cloud.saveDebt(debt, isEdit)
+    showToast({
+      message: isEdit
+        ? `Đã cập nhật khoản nợ với ${debt.personName}`
+        : `Đã ghi nhận khoản ${debt.type === 'lend' ? 'cho vay' : 'đi vay'}: ${debt.personName}`,
+    })
+  }
+
+  const handleDeleteDebt = (id: string) => {
+    const target = debts.find((d) => d.id === id)
+    cloud.removeDebt(id)
+    if (target) {
+      showToast({ message: `Đã xóa khoản nợ với ${target.personName}` })
+    }
+  }
+
+  const handleRecordDebtPayment = ({
+    debt,
+    payAmount,
+    walletId,
+    syncWallet,
+  }: {
+    debt: DebtItem
+    payAmount: number
+    walletId: string
+    syncWallet: boolean
+  }) => {
+    const nextPaid = Math.min(debt.amount, debt.paidAmount + payAmount)
+    const settled = nextPaid >= debt.amount
+    const updatedDebt: DebtItem = {
+      ...debt,
+      paidAmount: nextPaid,
+      walletId,
+      status: settled ? 'settled' : 'open',
+    }
+    cloud.saveDebt(updatedDebt, true)
+
+    if (syncWallet) {
+      const todayIso = new Date().toISOString().slice(0, 10)
+      const tx: Transaction = {
+        id: `tx-debt-${Date.now()}`,
+        title:
+          debt.type === 'lend'
+            ? `Thu nợ: ${debt.personName}`
+            : `Trả nợ: ${debt.personName}`,
+        amount: payAmount,
+        type: debt.type === 'lend' ? 'income' : 'expense',
+        category: debt.type === 'lend' ? 'salary' : 'other',
+        walletId,
+        date: todayIso,
+        note: settled ? 'Tất toán khoản trong Sổ nợ' : 'Thanh toán một phần trong Sổ nợ',
+      }
+      cloud.saveTransaction(tx, false)
+    }
+
+    showToast({
+      message: settled
+        ? `Đã tất toán khoản nợ với ${debt.personName}`
+        : `Đã cập nhật thanh toán cho ${debt.personName}`,
+    })
+  }
+
   const handleExportCsv = () => {
     exportTransactionsToCsv(transactions, categoryMap, walletMap)
     showToast({ message: 'Đã xuất file CSV (hỗ trợ Excel tiếng Việt)' })
@@ -526,6 +629,7 @@ function App() {
       categories,
       recurringItems,
       savingsGoals,
+      debts,
     })
     showToast({ message: 'Đã tải xuống file sao lưu JSON' })
   }
@@ -555,6 +659,7 @@ function App() {
       recurringItems:
         parsed.recurringItems.length > 0 ? parsed.recurringItems : recurringItems,
       savingsGoals: parsed.savingsGoals ?? savingsGoals,
+      debts: parsed.debts ?? debts,
     })
     showToast({
       message: `Đã khôi phục ${parsed.transactions.length} giao dịch và đồng bộ lên Supabase`,
@@ -570,6 +675,7 @@ function App() {
       categories: [...DEFAULT_CATEGORIES],
       recurringItems: [...DEFAULT_RECURRING_ITEMS],
       savingsGoals: [...DEFAULT_SAVINGS_GOALS],
+      debts: [],
     })
     showToast({ message: 'Đã nạp dữ liệu mẫu (gồm 4 ví) và lưu lên Supabase' })
   }
@@ -663,6 +769,7 @@ function App() {
             theme={theme}
             userLabel={userLabel}
             syncStatus={cloud.syncStatus}
+            realtimeConnected={cloud.realtimeConnected}
             onRetrySave={() => void cloud.saveNow()}
             onToggleTheme={toggleTheme}
             onPrevMonth={handlePrevMonth}
@@ -690,6 +797,11 @@ function App() {
           <main key={activeTab} className="claret-view-enter flex-1 space-y-4">
             {activeTab === 'overview' && (
               <>
+                <BudgetAlertBanner
+                  alerts={budgetAlerts}
+                  onOpenBudgetsTab={() => setActiveTab('budgets')}
+                />
+
                 <SummaryCards
                   balance={summary.balance}
                   totalIncome={summary.totalIncome}
@@ -788,6 +900,19 @@ function App() {
                 onEditTransaction={handleOpenEditModal}
                 onDeleteTransaction={handleDeleteTransaction}
               />
+            )}
+
+            {activeTab === 'debts' && (
+              <Suspense fallback={<ViewFallback />}>
+                <DebtsView
+                  debts={debts}
+                  wallets={wallets}
+                  walletMap={walletMap}
+                  onSaveDebt={handleSaveDebt}
+                  onDeleteDebt={handleDeleteDebt}
+                  onRecordDebtPayment={handleRecordDebtPayment}
+                />
+              </Suspense>
             )}
 
             {activeTab === 'budgets' && (
