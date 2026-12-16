@@ -24,6 +24,9 @@ import type {
   WalletType,
 } from '../types/transaction'
 
+export const TX_PAGE_SIZE = 1000
+export const BATCH_CHUNK_SIZE = 500
+
 export interface FinanceState {
   wallets: Wallet[]
   transactions: Transaction[]
@@ -50,7 +53,7 @@ export function createEmptyFinanceState(): FinanceState {
 
 // --- Row Mappers (DB snake_case <-> App camelCase) ---
 
-interface WalletRow {
+export interface WalletRow {
   id: string
   user_id: string
   name: string
@@ -61,7 +64,7 @@ interface WalletRow {
   is_default: boolean
 }
 
-interface CategoryRow {
+export interface CategoryRow {
   id: string
   user_id: string
   label: string
@@ -71,7 +74,7 @@ interface CategoryRow {
   is_custom: boolean
 }
 
-interface TransactionRow {
+export interface TransactionRow {
   id: string
   user_id: string
   title: string
@@ -84,7 +87,7 @@ interface TransactionRow {
   note: string | null
 }
 
-interface RecurringRow {
+export interface RecurringRow {
   id: string
   user_id: string
   title: string
@@ -97,7 +100,7 @@ interface RecurringRow {
   active: boolean
 }
 
-interface SavingsGoalRow {
+export interface SavingsGoalRow {
   id: string
   user_id: string
   title: string
@@ -107,7 +110,7 @@ interface SavingsGoalRow {
   deadline: string | null
 }
 
-interface DebtRow {
+export interface DebtRow {
   id: string
   user_id: string
   type: DebtType
@@ -121,7 +124,7 @@ interface DebtRow {
   created_at?: string
 }
 
-interface UserSettingsRow {
+export interface UserSettingsRow {
   user_id: string
   monthly_budget: number
   category_budgets: Record<string, number>
@@ -129,7 +132,7 @@ interface UserSettingsRow {
   updated_at?: string
 }
 
-const toWallet = (r: WalletRow): Wallet => ({
+export const toWallet = (r: WalletRow): Wallet => ({
   id: r.id,
   name: r.name,
   type: r.type,
@@ -144,13 +147,13 @@ const toWalletRow = (userId: string, w: Wallet): WalletRow => ({
   user_id: userId,
   name: w.name,
   type: w.type,
-  initial_balance: Math.round(w.initialBalance),
+  initial_balance: Math.round(Number(w.initialBalance) || 0),
   color: w.color,
   icon: w.icon,
   is_default: Boolean(w.isDefault),
 })
 
-const toCategory = (r: CategoryRow): CategoryMeta => ({
+export const toCategory = (r: CategoryRow): CategoryMeta => ({
   id: r.id,
   label: r.label,
   type: r.type,
@@ -169,7 +172,7 @@ const toCategoryRow = (userId: string, c: CategoryMeta): CategoryRow => ({
   is_custom: Boolean(c.isCustom),
 })
 
-const toTransaction = (r: TransactionRow): Transaction => ({
+export const toTransaction = (r: TransactionRow): Transaction => ({
   id: r.id,
   title: r.title,
   amount: Number(r.amount) || 0,
@@ -185,16 +188,16 @@ const toTransactionRow = (userId: string, tx: Transaction): TransactionRow => ({
   id: tx.id,
   user_id: userId,
   title: tx.title,
-  amount: Math.round(tx.amount),
+  amount: Math.max(1, Math.round(Number(tx.amount) || 1)),
   type: tx.type,
-  category_id: tx.category,
+  category_id: tx.category || 'other',
   wallet_id: tx.walletId ?? null,
-  to_wallet_id: tx.toWalletId ?? null,
+  to_wallet_id: tx.type === 'transfer' ? (tx.toWalletId ?? null) : null,
   date: tx.date,
   note: tx.note ?? null,
 })
 
-const toRecurring = (r: RecurringRow): RecurringItem => ({
+export const toRecurring = (r: RecurringRow): RecurringItem => ({
   id: r.id,
   title: r.title,
   amount: Number(r.amount) || 0,
@@ -210,16 +213,16 @@ const toRecurringRow = (userId: string, item: RecurringItem): RecurringRow => ({
   id: item.id,
   user_id: userId,
   title: item.title,
-  amount: Math.round(item.amount),
+  amount: Math.max(1, Math.round(Number(item.amount) || 1)),
   type: item.type,
-  category_id: item.category,
+  category_id: item.category || 'other',
   wallet_id: item.walletId ?? null,
-  day_of_month: item.dayOfMonth,
+  day_of_month: Math.min(28, Math.max(1, Math.round(Number(item.dayOfMonth) || 1))),
   note: item.note ?? null,
-  active: item.active,
+  active: Boolean(item.active),
 })
 
-const toGoal = (r: SavingsGoalRow): SavingsGoal => ({
+export const toGoal = (r: SavingsGoalRow): SavingsGoal => ({
   id: r.id,
   title: r.title,
   targetAmount: Number(r.target_amount) || 0,
@@ -232,13 +235,13 @@ const toGoalRow = (userId: string, g: SavingsGoal): SavingsGoalRow => ({
   id: g.id,
   user_id: userId,
   title: g.title,
-  target_amount: Math.round(g.targetAmount),
-  saved_amount: Math.round(g.savedAmount),
+  target_amount: Math.max(1, Math.round(Number(g.targetAmount) || 1)),
+  saved_amount: Math.max(0, Math.round(Number(g.savedAmount) || 0)),
   color: g.color,
   deadline: g.deadline ?? null,
 })
 
-const toDebt = (r: DebtRow): DebtItem => ({
+export const toDebt = (r: DebtRow): DebtItem => ({
   id: r.id,
   type: r.type,
   personName: r.person_name,
@@ -251,22 +254,84 @@ const toDebt = (r: DebtRow): DebtItem => ({
   createdAt: r.created_at,
 })
 
-const toDebtRow = (userId: string, d: DebtItem): DebtRow => ({
-  id: d.id,
-  user_id: userId,
-  type: d.type,
-  person_name: d.personName,
-  amount: Math.round(d.amount),
-  paid_amount: Math.round(d.paidAmount),
-  wallet_id: d.walletId ?? null,
-  due_date: d.dueDate ?? null,
-  note: d.note ?? null,
-  status: d.status,
-})
+const toDebtRow = (userId: string, d: DebtItem): DebtRow => {
+  const safeAmount = Math.max(1, Math.round(Number(d.amount) || 1))
+  const safePaid = Math.min(safeAmount, Math.max(0, Math.round(Number(d.paidAmount) || 0)))
+  return {
+    id: d.id,
+    user_id: userId,
+    type: d.type,
+    person_name: d.personName,
+    amount: safeAmount,
+    paid_amount: safePaid,
+    wallet_id: d.walletId ?? null,
+    due_date: d.dueDate ?? null,
+    note: d.note ?? null,
+    status: d.status,
+  }
+}
+
+export function chunkArray<T>(items: T[], chunkSize = BATCH_CHUNK_SIZE): T[][] {
+  if (items.length === 0) return []
+  const size = Math.max(1, chunkSize)
+  const chunks: T[][] = []
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size))
+  }
+  return chunks
+}
+
+/**
+ * Merges a deleted wallet's ledger into fallbackWalletId while preserving
+ * double-entry balance invariants (removes collapsed self-transfers between the two).
+ */
+export function reassignWalletInState(
+  state: FinanceState,
+  deletedWalletId: string,
+  fallbackWalletId: string,
+): FinanceState {
+  const nextTransactions: Transaction[] = []
+  for (const tx of state.transactions) {
+    if (
+      tx.type === 'transfer' &&
+      ((tx.walletId === deletedWalletId && tx.toWalletId === fallbackWalletId) ||
+        (tx.walletId === fallbackWalletId && tx.toWalletId === deletedWalletId))
+    ) {
+      // Internal transfer between the two merged wallets cancels out
+      continue
+    }
+    nextTransactions.push({
+      ...tx,
+      walletId: tx.walletId === deletedWalletId ? fallbackWalletId : tx.walletId,
+      toWalletId: tx.toWalletId === deletedWalletId ? fallbackWalletId : tx.toWalletId,
+    })
+  }
+
+  return {
+    ...state,
+    wallets: state.wallets.filter((w) => w.id !== deletedWalletId),
+    transactions: nextTransactions,
+    recurringItems: state.recurringItems.map((r) =>
+      r.walletId === deletedWalletId ? { ...r, walletId: fallbackWalletId } : r,
+    ),
+    debts: state.debts.map((d) =>
+      d.walletId === deletedWalletId ? { ...d, walletId: fallbackWalletId } : d,
+    ),
+  }
+}
 
 function isMissingTableError(err: { code?: string; message?: string } | null): boolean {
   if (!err) return false
   return err.code === 'PGRST205' || Boolean(err.message?.includes('schema cache'))
+}
+
+function isMissingRpcError(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false
+  return (
+    err.code === 'PGRST202' ||
+    err.code === '42883' ||
+    Boolean(err.message?.includes('Could not find the function'))
+  )
 }
 
 function formatDbError(err: { code?: string; message: string }): string {
@@ -277,6 +342,43 @@ function formatDbError(err: { code?: string; message: string }): string {
     return 'Chưa chạy SQL chuẩn hóa trên Supabase. Hãy chạy file supabase/schema_v2_normalized.sql trong SQL Editor.'
   }
   return err.message
+}
+
+/**
+ * Paginates through all user transactions using a deterministic secondary sort (`id desc`)
+ * to prevent Supabase PostgREST's default 1,000-row silent truncation cap.
+ */
+export async function fetchAllUserTransactions(
+  client: SupabaseClient,
+  userId: string,
+  pageSize = TX_PAGE_SIZE,
+): Promise<{ data: TransactionRow[]; error: { code?: string; message: string } | null }> {
+  const allRows: TransactionRow[] = []
+  let offset = 0
+
+  while (true) {
+    const { data, error } = await client
+      .from('transactions')
+      .select('*')
+      .eq('user_id', userId)
+      .order('date', { ascending: false })
+      .order('id', { ascending: false })
+      .range(offset, offset + pageSize - 1)
+
+    if (error) {
+      return { data: [], error }
+    }
+
+    const batch = (data as TransactionRow[] | null) ?? []
+    allRows.push(...batch)
+
+    if (batch.length < pageSize) {
+      break
+    }
+    offset += pageSize
+  }
+
+  return { data: allRows, error: null }
 }
 
 // --- Load & Auto-Migration ---
@@ -290,7 +392,7 @@ export async function loadOrMigrateFinance(
       client.from('user_settings').select('*').eq('user_id', userId).maybeSingle(),
       client.from('wallets').select('*').eq('user_id', userId).order('created_at', { ascending: true }),
       client.from('categories').select('*').eq('user_id', userId).order('created_at', { ascending: true }),
-      client.from('transactions').select('*').eq('user_id', userId).order('date', { ascending: false }),
+      fetchAllUserTransactions(client, userId),
       client.from('recurring_items').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
       client.from('savings_goals').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
       client.from('debts').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
@@ -318,7 +420,7 @@ export async function loadOrMigrateFinance(
   if (settings) {
     const wallets = ((walletsRes.data as WalletRow[] | null) ?? []).map(toWallet)
     const categories = ((categoriesRes.data as CategoryRow[] | null) ?? []).map(toCategory)
-    const transactions = ((txRes.data as TransactionRow[] | null) ?? []).map(toTransaction)
+    const transactions = txRes.data.map(toTransaction)
     const recurringItems = ((recRes.data as RecurringRow[] | null) ?? []).map(toRecurring)
     const savingsGoals = ((goalsRes.data as SavingsGoalRow[] | null) ?? []).map(toGoal)
 
@@ -437,13 +539,16 @@ export async function upsertTransactionsBatch(
   list: Transaction[],
 ) {
   if (list.length === 0) return
-  const { error } = await client
-    .from('transactions')
-    .upsert(
-      list.map((tx) => toTransactionRow(userId, tx)),
-      { onConflict: 'user_id,id' },
-    )
-  if (error) throw new Error(formatDbError(error))
+  const chunks = chunkArray(
+    list.map((tx) => toTransactionRow(userId, tx)),
+    BATCH_CHUNK_SIZE,
+  )
+  for (const chunk of chunks) {
+    const { error } = await client
+      .from('transactions')
+      .upsert(chunk, { onConflict: 'user_id,id' })
+    if (error) throw new Error(formatDbError(error))
+  }
 }
 
 export async function deleteTransactionById(
@@ -481,7 +586,37 @@ export async function deleteWalletById(
   walletId: string,
   fallbackWalletId: string,
 ) {
-  // Reassign transactions referencing this wallet to fallbackWalletId
+  // Prefer atomic PostgreSQL RPC (schema_v4_optimizations.sql)
+  const { error: rpcErr } = await client.rpc('delete_wallet_safe', {
+    p_wallet_id: walletId,
+    p_fallback_wallet_id: fallbackWalletId,
+  })
+  if (!rpcErr) return
+  if (!isMissingRpcError(rpcErr)) {
+    throw new Error(formatDbError(rpcErr))
+  }
+
+  // Fallback when schema_v4_optimizations.sql has not been applied yet:
+  // 1. Delete collapsed internal transfers between deleted wallet and fallback wallet
+  const { error: delTransferA } = await client
+    .from('transactions')
+    .delete()
+    .eq('user_id', userId)
+    .eq('type', 'transfer')
+    .eq('wallet_id', walletId)
+    .eq('to_wallet_id', fallbackWalletId)
+  if (delTransferA) throw new Error(formatDbError(delTransferA))
+
+  const { error: delTransferB } = await client
+    .from('transactions')
+    .delete()
+    .eq('user_id', userId)
+    .eq('type', 'transfer')
+    .eq('wallet_id', fallbackWalletId)
+    .eq('to_wallet_id', walletId)
+  if (delTransferB) throw new Error(formatDbError(delTransferB))
+
+  // 2. Reassign remaining transactions, recurring items, and debts
   const { error: updateErr } = await client
     .from('transactions')
     .update({ wallet_id: fallbackWalletId })
@@ -496,6 +631,23 @@ export async function deleteWalletById(
     .eq('to_wallet_id', walletId)
   if (updateToErr) throw new Error(formatDbError(updateToErr))
 
+  const { error: updateRecErr } = await client
+    .from('recurring_items')
+    .update({ wallet_id: fallbackWalletId })
+    .eq('user_id', userId)
+    .eq('wallet_id', walletId)
+  if (updateRecErr) throw new Error(formatDbError(updateRecErr))
+
+  const { error: updateDebtErr } = await client
+    .from('debts')
+    .update({ wallet_id: fallbackWalletId })
+    .eq('user_id', userId)
+    .eq('wallet_id', walletId)
+  if (updateDebtErr && !isMissingTableError(updateDebtErr)) {
+    throw new Error(formatDbError(updateDebtErr))
+  }
+
+  // 3. Delete wallet row
   const { error } = await client
     .from('wallets')
     .delete()
@@ -520,12 +672,28 @@ export async function deleteCategoryById(
   userId: string,
   categoryId: CategoryId,
 ) {
+  const { error: rpcErr } = await client.rpc('delete_category_safe', {
+    p_category_id: categoryId,
+    p_fallback_category_id: 'other',
+  })
+  if (!rpcErr) return
+  if (!isMissingRpcError(rpcErr)) {
+    throw new Error(formatDbError(rpcErr))
+  }
+
   const { error: reassignErr } = await client
     .from('transactions')
     .update({ category_id: 'other' })
     .eq('user_id', userId)
     .eq('category_id', categoryId)
   if (reassignErr) throw new Error(formatDbError(reassignErr))
+
+  const { error: reassignRecErr } = await client
+    .from('recurring_items')
+    .update({ category_id: 'other' })
+    .eq('user_id', userId)
+    .eq('category_id', categoryId)
+  if (reassignRecErr) throw new Error(formatDbError(reassignRecErr))
 
   const { error } = await client
     .from('categories')
@@ -627,23 +795,87 @@ export async function upsertUserSettings(
   if (error) throw new Error(formatDbError(error))
 }
 
+async function pruneStaleRowsById(
+  client: SupabaseClient,
+  table: string,
+  userId: string,
+  keepIds: Set<string>,
+  ignoreMissingTable = false,
+) {
+  if (keepIds.size === 0) {
+    const { error } = await client.from(table).delete().eq('user_id', userId)
+    if (error && !(ignoreMissingTable && isMissingTableError(error))) {
+      throw new Error(formatDbError(error))
+    }
+    return
+  }
+
+  const { data, error: selectErr } = await client
+    .from(table)
+    .select('id')
+    .eq('user_id', userId)
+
+  if (selectErr) {
+    if (ignoreMissingTable && isMissingTableError(selectErr)) return
+    throw new Error(formatDbError(selectErr))
+  }
+
+  const staleIds = ((data as Array<{ id: string }> | null) ?? [])
+    .map((r) => r.id)
+    .filter((id) => !keepIds.has(id))
+
+  for (const idChunk of chunkArray(staleIds, BATCH_CHUNK_SIZE)) {
+    const { error: delErr } = await client
+      .from(table)
+      .delete()
+      .eq('user_id', userId)
+      .in('id', idChunk)
+    if (delErr && !(ignoreMissingTable && isMissingTableError(delErr))) {
+      throw new Error(formatDbError(delErr))
+    }
+  }
+}
+
 export async function replaceAllUserData(
   client: SupabaseClient,
   userId: string,
   nextState: FinanceState,
   migratedFromSnapshot = false,
 ) {
-  // Clear existing rows for clean replacement (used for Import JSON / Sample Data / Migration)
-  await Promise.all([
-    client.from('transactions').delete().eq('user_id', userId),
-    client.from('wallets').delete().eq('user_id', userId),
-    client.from('categories').delete().eq('user_id', userId),
-    client.from('recurring_items').delete().eq('user_id', userId),
-    client.from('savings_goals').delete().eq('user_id', userId),
-    client.from('debts').delete().eq('user_id', userId),
-  ])
+  const walletRows = nextState.wallets.map((w) => toWalletRow(userId, w))
+  const categoryRows = nextState.categories.map((c) => toCategoryRow(userId, c))
+  const txRows = nextState.transactions.map((t) => toTransactionRow(userId, t))
+  const recurringRows = nextState.recurringItems.map((r) => toRecurringRow(userId, r))
+  const goalRows = nextState.savingsGoals.map((g) => toGoalRow(userId, g))
+  const debtRows = nextState.debts.map((d) => toDebtRow(userId, d))
 
-  const ops: PromiseLike<{ error: { code?: string; message: string } | null }>[] = [
+  // 1. Primary path: single atomic PostgreSQL RPC (ACID — rolls back completely on any failure)
+  const { error: rpcErr } = await client.rpc('replace_all_finance_data', {
+    p_payload: {
+      monthly_budget: Math.round(nextState.monthlyBudget),
+      category_budgets: nextState.categoryBudgets,
+      wallets: walletRows,
+      categories: categoryRows,
+      transactions: txRows,
+      recurring_items: recurringRows,
+      savings_goals: goalRows,
+      debts: debtRows,
+    },
+    p_migrated: migratedFromSnapshot,
+  })
+
+  if (!rpcErr) {
+    return
+  }
+
+  if (!isMissingRpcError(rpcErr)) {
+    throw new Error(formatDbError(rpcErr))
+  }
+
+  // 2. Safe non-destructive fallback (before schema_v4_optimizations.sql is run):
+  // Upsert all incoming data FIRST so a network failure or constraint error NEVER wipes existing data,
+  // and ONLY prune stale rows after all upserts succeed.
+  const upsertOps: PromiseLike<{ error: { code?: string; message: string } | null }>[] = [
     client.from('user_settings').upsert(
       {
         user_id: userId,
@@ -656,64 +888,59 @@ export async function replaceAllUserData(
     ),
   ]
 
-  if (nextState.wallets.length > 0) {
-    ops.push(
-      client
-        .from('wallets')
-        .upsert(nextState.wallets.map((w) => toWalletRow(userId, w)), {
-          onConflict: 'user_id,id',
-        }),
+  if (walletRows.length > 0) {
+    upsertOps.push(
+      client.from('wallets').upsert(walletRows, { onConflict: 'user_id,id' }),
     )
   }
-  if (nextState.categories.length > 0) {
-    ops.push(
-      client
-        .from('categories')
-        .upsert(nextState.categories.map((c) => toCategoryRow(userId, c)), {
-          onConflict: 'user_id,id',
-        }),
+  if (categoryRows.length > 0) {
+    upsertOps.push(
+      client.from('categories').upsert(categoryRows, { onConflict: 'user_id,id' }),
     )
   }
-  if (nextState.transactions.length > 0) {
-    ops.push(
-      client
-        .from('transactions')
-        .upsert(nextState.transactions.map((t) => toTransactionRow(userId, t)), {
-          onConflict: 'user_id,id',
-        }),
+  for (const txChunk of chunkArray(txRows, BATCH_CHUNK_SIZE)) {
+    upsertOps.push(
+      client.from('transactions').upsert(txChunk, { onConflict: 'user_id,id' }),
     )
   }
-  if (nextState.recurringItems.length > 0) {
-    ops.push(
-      client
-        .from('recurring_items')
-        .upsert(nextState.recurringItems.map((r) => toRecurringRow(userId, r)), {
-          onConflict: 'user_id,id',
-        }),
+  if (recurringRows.length > 0) {
+    upsertOps.push(
+      client.from('recurring_items').upsert(recurringRows, { onConflict: 'user_id,id' }),
     )
   }
-  if (nextState.savingsGoals.length > 0) {
-    ops.push(
-      client
-        .from('savings_goals')
-        .upsert(nextState.savingsGoals.map((g) => toGoalRow(userId, g)), {
-          onConflict: 'user_id,id',
-        }),
-    )
-  }
-  if (nextState.debts.length > 0) {
-    ops.push(
-      client
-        .from('debts')
-        .upsert(nextState.debts.map((d) => toDebtRow(userId, d)), {
-          onConflict: 'user_id,id',
-        }),
+  if (goalRows.length > 0) {
+    upsertOps.push(
+      client.from('savings_goals').upsert(goalRows, { onConflict: 'user_id,id' }),
     )
   }
 
-  const results = await Promise.all(ops)
-  const failed = results.find((r) => r.error)
-  if (failed?.error) {
-    throw new Error(formatDbError(failed.error))
+  const upsertResults = await Promise.all(upsertOps)
+  const failedUpsert = upsertResults.find((r) => r.error)
+  if (failedUpsert?.error) {
+    throw new Error(formatDbError(failedUpsert.error))
   }
+
+  if (debtRows.length > 0) {
+    const { error: debtErr } = await client
+      .from('debts')
+      .upsert(debtRows, { onConflict: 'user_id,id' })
+    if (debtErr && !isMissingTableError(debtErr)) {
+      throw new Error(formatDbError(debtErr))
+    }
+  }
+
+  // All upserts succeeded — now safely prune stale IDs that are no longer in nextState
+  await Promise.all([
+    pruneStaleRowsById(client, 'transactions', userId, new Set(txRows.map((r) => r.id))),
+    pruneStaleRowsById(client, 'wallets', userId, new Set(walletRows.map((r) => r.id))),
+    pruneStaleRowsById(client, 'categories', userId, new Set(categoryRows.map((r) => r.id))),
+    pruneStaleRowsById(
+      client,
+      'recurring_items',
+      userId,
+      new Set(recurringRows.map((r) => r.id)),
+    ),
+    pruneStaleRowsById(client, 'savings_goals', userId, new Set(goalRows.map((r) => r.id))),
+    pruneStaleRowsById(client, 'debts', userId, new Set(debtRows.map((r) => r.id)), true),
+  ])
 }

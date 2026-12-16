@@ -7,6 +7,73 @@ export interface AiConfig {
   supportsVision: boolean
 }
 
+export type AiErrorCode =
+  | 'AI_NOT_CONFIGURED'
+  | 'AI_INVALID_BASE_URL'
+  | 'AI_RATE_LIMITED'
+  | 'AI_TIMEOUT'
+  | 'AI_UPSTREAM_ERROR'
+  | 'AI_BAD_RESPONSE'
+
+export class AiServiceError extends Error {
+  readonly code: AiErrorCode
+  readonly statusCode: number
+
+  constructor(code: AiErrorCode, statusCode: number, message: string) {
+    super(message)
+    this.name = 'AiServiceError'
+    this.code = code
+    this.statusCode = statusCode
+  }
+}
+
+function validateSafeBaseUrl(rawUrl: string): string {
+  let parsed: URL
+  try {
+    parsed = new URL(rawUrl)
+  } catch {
+    throw new AiServiceError(
+      'AI_INVALID_BASE_URL',
+      500,
+      'Cấu hình AI_BASE_URL trên máy chủ không hợp lệ.',
+    )
+  }
+
+  const hostname = parsed.hostname.toLowerCase()
+  const isLocalDev =
+    process.env.NODE_ENV === 'development' &&
+    (hostname === 'localhost' || hostname === '127.0.0.1')
+
+  if (parsed.protocol !== 'https:' && !isLocalDev) {
+    throw new AiServiceError(
+      'AI_INVALID_BASE_URL',
+      500,
+      'AI_BASE_URL bắt buộc phải sử dụng giao thức HTTPS.',
+    )
+  }
+
+  // Block private / link-local / cloud metadata IPs to prevent SSRF
+  if (
+    !isLocalDev &&
+    (hostname === 'localhost' ||
+      hostname === '0.0.0.0' ||
+      hostname.startsWith('127.') ||
+      hostname.startsWith('10.') ||
+      hostname.startsWith('192.168.') ||
+      hostname.startsWith('169.254.') ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(hostname) ||
+      hostname === '[::1]')
+  ) {
+    throw new AiServiceError(
+      'AI_INVALID_BASE_URL',
+      500,
+      'AI_BASE_URL không được trỏ tới địa chỉ mạng nội bộ.',
+    )
+  }
+
+  return rawUrl.replace(/\/+$/, '')
+}
+
 export function getAiConfig(): AiConfig {
   const rawProvider = (process.env.AI_PROVIDER || 'gemini').trim().toLowerCase()
   const provider: AiConfig['provider'] =
@@ -53,6 +120,7 @@ export interface AiCompletionParams {
   imageBase64?: string
   imageMimeType?: string
   maxOutputTokens?: number
+  signal?: AbortSignal
 }
 
 function buildGeminiGenerationConfig(
@@ -82,27 +150,112 @@ async function fetchWithTimeout(
   url: string,
   init: RequestInit,
   timeoutMs = 25_000,
+  externalSignal?: AbortSignal,
 ): Promise<Response> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
+  const combinedSignal = externalSignal
+    ? AbortSignal.any([controller.signal, externalSignal])
+    : controller.signal
+
   try {
-    return await fetch(url, { ...init, signal: controller.signal })
+    return await fetch(url, { ...init, signal: combinedSignal })
+  } catch (err) {
+    if (controller.signal.aborted) {
+      throw new AiServiceError(
+        'AI_TIMEOUT',
+        504,
+        'Nhà cung cấp AI phản hồi quá thời gian chờ. Vui lòng thử lại.',
+      )
+    }
+    throw err
   } finally {
     clearTimeout(timer)
   }
 }
 
+export function parseJsonFromModelOutput<T>(rawText: string): T {
+  const cleaned = rawText
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim()
+
+  if (!cleaned) {
+    throw new AiServiceError(
+      'AI_BAD_RESPONSE',
+      502,
+      'AI trả về phản hồi rỗng. Vui lòng thử lại.',
+    )
+  }
+
+  try {
+    return JSON.parse(cleaned) as T
+  } catch {
+    // Fallback: extract outermost JSON object if model prepended/appended explanation text
+    const firstBrace = cleaned.indexOf('{')
+    const lastBrace = cleaned.lastIndexOf('}')
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      try {
+        return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1)) as T
+      } catch {
+        // Fall through to structured error
+      }
+    }
+    throw new AiServiceError(
+      'AI_BAD_RESPONSE',
+      502,
+      'AI trả về định dạng dữ liệu không hợp lệ. Vui lòng thử lại.',
+    )
+  }
+}
+
+function handleUpstreamHttpError(providerLabel: string, status: number, errText: string): never {
+  // Log truncated diagnostic server-side only (never expose raw upstream body or keys to client)
+  console.error(
+    `[aiClient] ${providerLabel} upstream HTTP ${status}:`,
+    errText.slice(0, 300),
+  )
+
+  if (status === 429) {
+    throw new AiServiceError(
+      'AI_RATE_LIMITED',
+      429,
+      'Hệ thống AI đang quá tải hoặc hết hạn mức tạm thời. Vui lòng đợi ít phút rồi thử lại.',
+    )
+  }
+
+  if (status === 401 || status === 403) {
+    throw new AiServiceError(
+      'AI_UPSTREAM_ERROR',
+      502,
+      'Khóa AI_API_KEY trên máy chủ không hợp lệ hoặc chưa được cấp quyền.',
+    )
+  }
+
+  throw new AiServiceError(
+    'AI_UPSTREAM_ERROR',
+    502,
+    'Dịch vụ AI tạm thời gián đoạn. Vui lòng thử lại sau.',
+  )
+}
+
 export async function callAiJson<T>(params: AiCompletionParams): Promise<T> {
   const cfg = getAiConfig()
   if (!cfg.configured) {
-    throw new Error('AI_NOT_CONFIGURED')
+    throw new AiServiceError(
+      'AI_NOT_CONFIGURED',
+      503,
+      'Chưa cấu hình AI_API_KEY trên máy chủ.',
+    )
   }
 
   const maxTokens = params.maxOutputTokens ?? 512
   let rawText: string
 
   if (cfg.provider === 'gemini') {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`
+    // Pass API key via x-goog-api-key header instead of URL query string to prevent URL leakage
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`
     const parts: Record<string, unknown>[] = [{ text: params.userPrompt }]
     if (params.imageBase64 && params.imageMimeType) {
       parts.push({
@@ -114,19 +267,27 @@ export async function callAiJson<T>(params: AiCompletionParams): Promise<T> {
     }
 
     const requestGemini = (includeThinking: boolean) =>
-      fetchWithTimeout(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          system_instruction: { parts: [{ text: params.systemPrompt }] },
-          contents: [{ role: 'user', parts }],
-          generationConfig: buildGeminiGenerationConfig(
-            cfg.model,
-            maxTokens,
-            includeThinking,
-          ),
-        }),
-      })
+      fetchWithTimeout(
+        endpoint,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': cfg.apiKey,
+          },
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: params.systemPrompt }] },
+            contents: [{ role: 'user', parts }],
+            generationConfig: buildGeminiGenerationConfig(
+              cfg.model,
+              maxTokens,
+              includeThinking,
+            ),
+          }),
+        },
+        25_000,
+        params.signal,
+      )
 
     let res = await requestGemini(true)
     if (res.status === 400) {
@@ -136,7 +297,7 @@ export async function callAiJson<T>(params: AiCompletionParams): Promise<T> {
 
     if (!res.ok) {
       const errText = await res.text()
-      throw new Error(`Gemini API error (${res.status}): ${errText.slice(0, 200)}`)
+      handleUpstreamHttpError('Gemini', res.status, errText)
     }
 
     const json = (await res.json()) as {
@@ -144,6 +305,7 @@ export async function callAiJson<T>(params: AiCompletionParams): Promise<T> {
     }
     rawText = json.candidates?.[0]?.content?.parts?.[0]?.text ?? ''
   } else {
+    const safeBaseUrl = validateSafeBaseUrl(cfg.baseUrl)
     const userContent: unknown =
       params.imageBase64 && params.imageMimeType
         ? [
@@ -157,27 +319,32 @@ export async function callAiJson<T>(params: AiCompletionParams): Promise<T> {
           ]
         : params.userPrompt
 
-    const res = await fetchWithTimeout(`${cfg.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${cfg.apiKey}`,
+    const res = await fetchWithTimeout(
+      `${safeBaseUrl}/chat/completions`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${cfg.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: cfg.model,
+          temperature: 0.2,
+          max_tokens: maxTokens,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: params.systemPrompt },
+            { role: 'user', content: userContent },
+          ],
+        }),
       },
-      body: JSON.stringify({
-        model: cfg.model,
-        temperature: 0.2,
-        max_tokens: maxTokens,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: params.systemPrompt },
-          { role: 'user', content: userContent },
-        ],
-      }),
-    })
+      25_000,
+      params.signal,
+    )
 
     if (!res.ok) {
       const errText = await res.text()
-      throw new Error(`AI API error (${res.status}): ${errText.slice(0, 200)}`)
+      handleUpstreamHttpError('OpenAI-Compatible', res.status, errText)
     }
 
     const json = (await res.json()) as {
@@ -186,10 +353,5 @@ export async function callAiJson<T>(params: AiCompletionParams): Promise<T> {
     rawText = json.choices?.[0]?.message?.content ?? ''
   }
 
-  const cleaned = rawText
-    .trim()
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-
-  return JSON.parse(cleaned) as T
+  return parseJsonFromModelOutput<T>(rawText)
 }

@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { getDefaultWalletId } from '../data/mockData'
+import { getApiAuthHeaders } from '../lib/supabase'
 import type { CategoryMeta, Transaction, Wallet } from '../types/transaction'
 import { formatCurrency } from '../utils/format'
 
@@ -88,9 +89,10 @@ export function ReceiptScannerModal({
       const { base64, mimeType, previewUrl: url } = await compressImageToBase64(file)
       setPreviewUrl(url)
 
+      const authHeaders = await getApiAuthHeaders()
       const res = await fetch('/api/ai/ocr', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
         body: JSON.stringify({
           imageBase64: base64,
           mimeType,

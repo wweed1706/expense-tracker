@@ -59,6 +59,7 @@ npm run build
 1. Create a Supabase project and run the SQL migrations in order inside the SQL Editor:
    - [`supabase/schema_v2_normalized.sql`](./supabase/schema_v2_normalized.sql) — 6 normalized tables + RLS
    - [`supabase/schema_v3_debts_realtime.sql`](./supabase/schema_v3_debts_realtime.sql) — `debts` table + Realtime publication
+   - [`supabase/schema_v4_optimizations.sql`](./supabase/schema_v4_optimizations.sql) — atomic ACID RPCs (`replace_all_finance_data`, `delete_wallet_safe`, `delete_category_safe`), composite indexes, data constraints & RLS `initPlan` performance optimization
 2. Copy `.env.example` to `.env` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
 3. *(Optional — for AI Chat LLM & Receipt OCR)* Add server-side environment variables in **Vercel Project Settings → Environment Variables** (never use `VITE_` prefix):
    - `AI_PROVIDER`: `gemini` (free tier, supports Text + Vision OCR) or `openai-compatible` (DeepSeek / OpenRouter)

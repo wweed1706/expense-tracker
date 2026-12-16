@@ -1,5 +1,6 @@
-import type { User } from '@supabase/supabase-js'
+import type { RealtimePostgresChangesPayload, User } from '@supabase/supabase-js'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { DEFAULT_CATEGORY_BUDGETS, DEFAULT_MONTHLY_BUDGET } from '../data/mockData'
 import {
   clearUserTransactions,
   createEmptyFinanceState,
@@ -10,7 +11,14 @@ import {
   deleteTransactionById,
   deleteWalletById,
   loadOrMigrateFinance,
+  reassignWalletInState,
   replaceAllUserData,
+  toCategory,
+  toDebt,
+  toGoal,
+  toRecurring,
+  toTransaction,
+  toWallet,
   upsertCategory,
   upsertDebt,
   upsertRecurringItem,
@@ -19,7 +27,14 @@ import {
   upsertTransactionsBatch,
   upsertUserSettings,
   upsertWallet,
+  type CategoryRow,
+  type DebtRow,
   type FinanceState,
+  type RecurringRow,
+  type SavingsGoalRow,
+  type TransactionRow,
+  type UserSettingsRow,
+  type WalletRow,
 } from '../lib/financeRepo'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import {
@@ -67,6 +82,125 @@ export function translateAuthError(message: string): string {
   return message
 }
 
+function upsertById<T extends { id: string }>(
+  items: T[],
+  incoming: T,
+  prependOnInsert = true,
+): T[] {
+  const idx = items.findIndex((item) => item.id === incoming.id)
+  if (idx !== -1) {
+    const copy = items.slice()
+    copy[idx] = incoming
+    return copy
+  }
+  return prependOnInsert ? [incoming, ...items] : [...items, incoming]
+}
+
+/**
+ * Applies an incremental row-level Supabase Realtime payload directly to FinanceState.
+ * Returns `null` when a full fallback refresh is required (e.g. DELETE without primary key).
+ */
+export function applyRealtimePayload(
+  prev: FinanceState,
+  table: string,
+  payload: Pick<
+    RealtimePostgresChangesPayload<Record<string, unknown>>,
+    'eventType' | 'new' | 'old'
+  >,
+): FinanceState | null {
+  const { eventType } = payload
+  const newRow = payload.new as Record<string, unknown> | undefined
+  const oldRow = payload.old as Record<string, unknown> | undefined
+
+  if (eventType === 'DELETE') {
+    const deletedId = typeof oldRow?.id === 'string' ? oldRow.id : null
+    if (table === 'user_settings') return prev
+    if (!deletedId) return null
+
+    switch (table) {
+      case 'transactions':
+        return {
+          ...prev,
+          transactions: prev.transactions.filter((t) => t.id !== deletedId),
+        }
+      case 'wallets':
+        return {
+          ...prev,
+          wallets: prev.wallets.filter((w) => w.id !== deletedId),
+        }
+      case 'categories':
+        return {
+          ...prev,
+          categories: prev.categories.filter((c) => c.id !== deletedId),
+        }
+      case 'recurring_items':
+        return {
+          ...prev,
+          recurringItems: prev.recurringItems.filter((r) => r.id !== deletedId),
+        }
+      case 'savings_goals':
+        return {
+          ...prev,
+          savingsGoals: prev.savingsGoals.filter((g) => g.id !== deletedId),
+        }
+      case 'debts':
+        return {
+          ...prev,
+          debts: prev.debts.filter((d) => d.id !== deletedId),
+        }
+      default:
+        return prev
+    }
+  }
+
+  if (!newRow || Object.keys(newRow).length === 0) {
+    return null
+  }
+
+  switch (table) {
+    case 'transactions': {
+      const tx = toTransaction(newRow as unknown as TransactionRow)
+      const merged = upsertById(prev.transactions, tx, true).sort((a, b) =>
+        b.date.localeCompare(a.date),
+      )
+      return { ...prev, transactions: merged }
+    }
+    case 'wallets': {
+      const wallet = toWallet(newRow as unknown as WalletRow)
+      return { ...prev, wallets: upsertById(prev.wallets, wallet, false) }
+    }
+    case 'categories': {
+      const category = toCategory(newRow as unknown as CategoryRow)
+      return { ...prev, categories: upsertById(prev.categories, category, false) }
+    }
+    case 'recurring_items': {
+      const item = toRecurring(newRow as unknown as RecurringRow)
+      return { ...prev, recurringItems: upsertById(prev.recurringItems, item, true) }
+    }
+    case 'savings_goals': {
+      const goal = toGoal(newRow as unknown as SavingsGoalRow)
+      return { ...prev, savingsGoals: upsertById(prev.savingsGoals, goal, true) }
+    }
+    case 'debts': {
+      const debt = toDebt(newRow as unknown as DebtRow)
+      return { ...prev, debts: upsertById(prev.debts, debt, true) }
+    }
+    case 'user_settings': {
+      const settings = newRow as unknown as UserSettingsRow
+      return {
+        ...prev,
+        monthlyBudget: Number(settings.monthly_budget) || DEFAULT_MONTHLY_BUDGET,
+        categoryBudgets:
+          settings.category_budgets && Object.keys(settings.category_budgets).length > 0
+            ? settings.category_budgets
+            : { ...DEFAULT_CATEGORY_BUDGETS },
+      }
+    }
+    default:
+      return prev
+  }
+}
+
 export function useSupabaseFinance() {
   const [user, setUser] = useState<User | null>(null)
   const [authLoading, setAuthLoading] = useState<boolean>(isSupabaseConfigured)
@@ -80,8 +214,10 @@ export function useSupabaseFinance() {
 
   const userRef = useRef<User | null>(null)
   const stateRef = useRef<FinanceState>(state)
-  const inflightCountRef = useRef(0)
-  const failedOpRef = useRef<(() => Promise<void>) | null>(null)
+  // Ordered FIFO mutation queue prevents out-of-order write races and avoids losing multiple offline edits
+  const pendingQueueRef = useRef<Array<() => Promise<void>>>([])
+  const processingQueueRef = useRef(false)
+  const deferredRefreshNeededRef = useRef(false)
   const expiringRef = useRef(false)
   const lastLocalMutationAtRef = useRef(0)
   const realtimeTimerRef = useRef<number | null>(null)
@@ -94,32 +230,6 @@ export function useSupabaseFinance() {
     stateRef.current = state
   }, [state])
 
-  const runCloudMutation = useCallback(async (op: () => Promise<void>) => {
-    lastLocalMutationAtRef.current = Date.now()
-    inflightCountRef.current += 1
-    setSyncStatus('saving')
-    setErrorMessage(null)
-    try {
-      await op()
-      lastLocalMutationAtRef.current = Date.now()
-      failedOpRef.current = null
-      inflightCountRef.current = Math.max(0, inflightCountRef.current - 1)
-      if (inflightCountRef.current === 0) {
-        setSyncStatus('saved')
-        setLastSyncedAt(new Date().toLocaleTimeString('vi-VN'))
-      }
-      return true
-    } catch (err) {
-      inflightCountRef.current = Math.max(0, inflightCountRef.current - 1)
-      failedOpRef.current = op
-      setSyncStatus('error')
-      setErrorMessage(
-        err instanceof Error ? err.message : 'Không thể đồng bộ lên Supabase',
-      )
-      return false
-    }
-  }, [])
-
   const loadUserData = useCallback(async (activeUser: User) => {
     if (!supabase) return
     setSyncStatus('loading')
@@ -131,6 +241,11 @@ export function useSupabaseFinance() {
         activeUser.id,
       )
       if (userRef.current?.id !== activeUser.id) return
+      // Do not overwrite optimistic local state if user performed mutations while load was in flight
+      if (processingQueueRef.current || pendingQueueRef.current.length > 0) {
+        deferredRefreshNeededRef.current = true
+        return
+      }
       setState(loaded)
       stateRef.current = loaded
       setSyncStatus('saved')
@@ -150,6 +265,61 @@ export function useSupabaseFinance() {
     }
   }, [])
 
+  const flushMutationQueue = useCallback(async (): Promise<boolean> => {
+    if (processingQueueRef.current) return true
+    if (pendingQueueRef.current.length === 0) return true
+
+    processingQueueRef.current = true
+    setSyncStatus('saving')
+    setErrorMessage(null)
+
+    try {
+      while (pendingQueueRef.current.length > 0) {
+        const nextOp = pendingQueueRef.current[0]
+        if (!nextOp) break
+        lastLocalMutationAtRef.current = Date.now()
+        await nextOp()
+        lastLocalMutationAtRef.current = Date.now()
+        pendingQueueRef.current.shift()
+      }
+
+      setSyncStatus('saved')
+      setLastSyncedAt(new Date().toLocaleTimeString('vi-VN'))
+
+      if (deferredRefreshNeededRef.current && userRef.current) {
+        deferredRefreshNeededRef.current = false
+        const currentUser = userRef.current
+        processingQueueRef.current = false
+        void loadUserData(currentUser)
+        return true
+      }
+
+      return true
+    } catch (err) {
+      // Keep the failed operation at the head of pendingQueueRef for ordered retry
+      setSyncStatus('error')
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Không thể đồng bộ lên Supabase',
+      )
+      return false
+    } finally {
+      processingQueueRef.current = false
+    }
+  }, [loadUserData])
+
+  const enqueueCloudMutation = useCallback(
+    (op: () => Promise<void>, clearPrevious = false) => {
+      lastLocalMutationAtRef.current = Date.now()
+      if (clearPrevious) {
+        pendingQueueRef.current = [op]
+      } else {
+        pendingQueueRef.current.push(op)
+      }
+      return flushMutationQueue()
+    },
+    [flushMutationQueue],
+  )
+
   const handleAuthUserChange = useCallback(
     (nextUser: User | null) => {
       const prevUserId = userRef.current?.id ?? null
@@ -160,8 +330,9 @@ export function useSupabaseFinance() {
       setAuthLoading(false)
 
       if (!nextUser) {
-        failedOpRef.current = null
-        inflightCountRef.current = 0
+        pendingQueueRef.current = []
+        processingQueueRef.current = false
+        deferredRefreshNeededRef.current = false
         const empty = createEmptyFinanceState()
         setState(empty)
         stateRef.current = empty
@@ -172,6 +343,8 @@ export function useSupabaseFinance() {
       }
 
       if (prevUserId !== nextUserId) {
+        pendingQueueRef.current = []
+        deferredRefreshNeededRef.current = false
         setDataReady(false)
         void loadUserData(nextUser)
       }
@@ -309,16 +482,16 @@ export function useSupabaseFinance() {
     }
   }, [user])
 
-  // Auto-retry failed mutation on reconnect & warn on beforeunload if saving
+  // Auto-retry queued failed mutations on reconnect & warn on beforeunload if unsaved
   useEffect(() => {
     const handleOnline = () => {
-      if (failedOpRef.current && userRef.current) {
-        void runCloudMutation(failedOpRef.current)
+      if (pendingQueueRef.current.length > 0 && userRef.current) {
+        void flushMutationQueue()
       }
     }
 
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (inflightCountRef.current > 0 || failedOpRef.current) {
+      if (processingQueueRef.current || pendingQueueRef.current.length > 0) {
         e.preventDefault()
         e.returnValue = ''
       }
@@ -330,9 +503,9 @@ export function useSupabaseFinance() {
       window.removeEventListener('online', handleOnline)
       window.removeEventListener('beforeunload', handleBeforeUnload)
     }
-  }, [runCloudMutation])
+  }, [flushMutationQueue])
 
-  // Supabase Realtime multi-device sync subscription
+  // Supabase Realtime multi-device sync subscription (Incremental Row Patching + Fallback)
   useEffect(() => {
     if (!supabase || !user) return
 
@@ -341,20 +514,51 @@ export function useSupabaseFinance() {
     const tables = [
       'transactions',
       'wallets',
+      'categories',
+      'recurring_items',
       'debts',
       'savings_goals',
       'user_settings',
     ]
 
-    const scheduleRemoteRefresh = () => {
-      if (Date.now() - lastLocalMutationAtRef.current < 1000) return
+    const scheduleFullRefresh = () => {
+      if (processingQueueRef.current || pendingQueueRef.current.length > 0) {
+        deferredRefreshNeededRef.current = true
+        return
+      }
       if (realtimeTimerRef.current) window.clearTimeout(realtimeTimerRef.current)
       realtimeTimerRef.current = window.setTimeout(() => {
         realtimeTimerRef.current = null
-        if (userRef.current?.id === userId) {
+        if (
+          userRef.current?.id === userId &&
+          !processingQueueRef.current &&
+          pendingQueueRef.current.length === 0
+        ) {
           void loadUserData(user)
         }
       }, 400)
+    }
+
+    const handleRealtimeEvent = (
+      table: string,
+      payload: RealtimePostgresChangesPayload<Record<string, unknown>>,
+    ) => {
+      // Ignore echo events immediately following our own local write
+      if (Date.now() - lastLocalMutationAtRef.current < 800) return
+      // Never clobber local state while offline/in-flight mutations exist in the queue
+      if (processingQueueRef.current || pendingQueueRef.current.length > 0) {
+        deferredRefreshNeededRef.current = true
+        return
+      }
+
+      const patched = applyRealtimePayload(stateRef.current, table, payload)
+      if (patched) {
+        stateRef.current = patched
+        setState(patched)
+        setLastSyncedAt(new Date().toLocaleTimeString('vi-VN'))
+      } else {
+        scheduleFullRefresh()
+      }
     }
 
     let channel = client.channel(`finance-realtime-${userId}`)
@@ -367,7 +571,7 @@ export function useSupabaseFinance() {
           table,
           filter: `user_id=eq.${userId}`,
         },
-        scheduleRemoteRefresh,
+        (payload) => handleRealtimeEvent(table, payload),
       )
     }
 
@@ -385,7 +589,7 @@ export function useSupabaseFinance() {
     }
   }, [user, loadUserData])
 
-  // --- Row-Level Mutations (Optimistic UI + Direct SQL CRUD) ---
+  // --- Row-Level Mutations (Optimistic UI + Ordered FIFO Cloud Queue) ---
 
   const saveTransaction = useCallback(
     (tx: Transaction, isEdit: boolean) => {
@@ -399,9 +603,9 @@ export function useSupabaseFinance() {
       })
       const activeUser = userRef.current
       if (!supabase || !activeUser) return
-      void runCloudMutation(() => upsertTransaction(supabase!, activeUser.id, tx))
+      void enqueueCloudMutation(() => upsertTransaction(supabase!, activeUser.id, tx))
     },
-    [runCloudMutation],
+    [enqueueCloudMutation],
   )
 
   const addTransactionsBatch = useCallback(
@@ -414,9 +618,11 @@ export function useSupabaseFinance() {
       })
       const activeUser = userRef.current
       if (!supabase || !activeUser) return
-      void runCloudMutation(() => upsertTransactionsBatch(supabase!, activeUser.id, list))
+      void enqueueCloudMutation(() =>
+        upsertTransactionsBatch(supabase!, activeUser.id, list),
+      )
     },
-    [runCloudMutation],
+    [enqueueCloudMutation],
   )
 
   const removeTransaction = useCallback(
@@ -431,9 +637,9 @@ export function useSupabaseFinance() {
       })
       const activeUser = userRef.current
       if (!supabase || !activeUser) return
-      void runCloudMutation(() => deleteTransactionById(supabase!, activeUser.id, id))
+      void enqueueCloudMutation(() => deleteTransactionById(supabase!, activeUser.id, id))
     },
-    [runCloudMutation],
+    [enqueueCloudMutation],
   )
 
   const clearTransactions = useCallback(() => {
@@ -444,8 +650,8 @@ export function useSupabaseFinance() {
     })
     const activeUser = userRef.current
     if (!supabase || !activeUser) return
-    void runCloudMutation(() => clearUserTransactions(supabase!, activeUser.id))
-  }, [runCloudMutation])
+    void enqueueCloudMutation(() => clearUserTransactions(supabase!, activeUser.id))
+  }, [enqueueCloudMutation])
 
   const saveWallet = useCallback(
     (wallet: Wallet, isEdit: boolean) => {
@@ -459,9 +665,9 @@ export function useSupabaseFinance() {
       })
       const activeUser = userRef.current
       if (!supabase || !activeUser) return
-      void runCloudMutation(() => upsertWallet(supabase!, activeUser.id, wallet))
+      void enqueueCloudMutation(() => upsertWallet(supabase!, activeUser.id, wallet))
     },
-    [runCloudMutation],
+    [enqueueCloudMutation],
   )
 
   const removeWallet = useCallback(
@@ -471,28 +677,20 @@ export function useSupabaseFinance() {
       const fallbackId = remaining.find((w) => w.isDefault)?.id ?? remaining[0].id
 
       setState((prev) => {
-        const next: FinanceState = {
-          ...prev,
-          wallets: prev.wallets.filter((w) => w.id !== walletId),
-          transactions: prev.transactions.map((tx) => ({
-            ...tx,
-            walletId: tx.walletId === walletId ? fallbackId : tx.walletId,
-            toWalletId: tx.toWalletId === walletId ? fallbackId : tx.toWalletId,
-          })),
-        }
+        const next = reassignWalletInState(prev, walletId, fallbackId)
         stateRef.current = next
         return next
       })
 
       const activeUser = userRef.current
       if (supabase && activeUser) {
-        void runCloudMutation(() =>
+        void enqueueCloudMutation(() =>
           deleteWalletById(supabase!, activeUser.id, walletId, fallbackId),
         )
       }
       return true
     },
-    [runCloudMutation],
+    [enqueueCloudMutation],
   )
 
   const saveCategory = useCallback(
@@ -504,9 +702,9 @@ export function useSupabaseFinance() {
       })
       const activeUser = userRef.current
       if (!supabase || !activeUser) return
-      void runCloudMutation(() => upsertCategory(supabase!, activeUser.id, category))
+      void enqueueCloudMutation(() => upsertCategory(supabase!, activeUser.id, category))
     },
-    [runCloudMutation],
+    [enqueueCloudMutation],
   )
 
   const removeCategory = useCallback(
@@ -518,15 +716,20 @@ export function useSupabaseFinance() {
           transactions: prev.transactions.map((tx) =>
             tx.category === categoryId ? { ...tx, category: 'other' } : tx,
           ),
+          recurringItems: prev.recurringItems.map((r) =>
+            r.category === categoryId ? { ...r, category: 'other' } : r,
+          ),
         }
         stateRef.current = next
         return next
       })
       const activeUser = userRef.current
       if (!supabase || !activeUser) return
-      void runCloudMutation(() => deleteCategoryById(supabase!, activeUser.id, categoryId))
+      void enqueueCloudMutation(() =>
+        deleteCategoryById(supabase!, activeUser.id, categoryId),
+      )
     },
-    [runCloudMutation],
+    [enqueueCloudMutation],
   )
 
   const saveRecurring = useCallback(
@@ -541,9 +744,11 @@ export function useSupabaseFinance() {
       })
       const activeUser = userRef.current
       if (!supabase || !activeUser) return
-      void runCloudMutation(() => upsertRecurringItem(supabase!, activeUser.id, item))
+      void enqueueCloudMutation(() =>
+        upsertRecurringItem(supabase!, activeUser.id, item),
+      )
     },
-    [runCloudMutation],
+    [enqueueCloudMutation],
   )
 
   const removeRecurring = useCallback(
@@ -558,9 +763,9 @@ export function useSupabaseFinance() {
       })
       const activeUser = userRef.current
       if (!supabase || !activeUser) return
-      void runCloudMutation(() => deleteRecurringById(supabase!, activeUser.id, id))
+      void enqueueCloudMutation(() => deleteRecurringById(supabase!, activeUser.id, id))
     },
-    [runCloudMutation],
+    [enqueueCloudMutation],
   )
 
   const saveGoal = useCallback(
@@ -575,9 +780,9 @@ export function useSupabaseFinance() {
       })
       const activeUser = userRef.current
       if (!supabase || !activeUser) return
-      void runCloudMutation(() => upsertSavingsGoal(supabase!, activeUser.id, goal))
+      void enqueueCloudMutation(() => upsertSavingsGoal(supabase!, activeUser.id, goal))
     },
-    [runCloudMutation],
+    [enqueueCloudMutation],
   )
 
   const removeGoal = useCallback(
@@ -592,9 +797,9 @@ export function useSupabaseFinance() {
       })
       const activeUser = userRef.current
       if (!supabase || !activeUser) return
-      void runCloudMutation(() => deleteSavingsGoalById(supabase!, activeUser.id, id))
+      void enqueueCloudMutation(() => deleteSavingsGoalById(supabase!, activeUser.id, id))
     },
-    [runCloudMutation],
+    [enqueueCloudMutation],
   )
 
   const saveDebt = useCallback(
@@ -609,9 +814,9 @@ export function useSupabaseFinance() {
       })
       const activeUser = userRef.current
       if (!supabase || !activeUser) return
-      void runCloudMutation(() => upsertDebt(supabase!, activeUser.id, debt))
+      void enqueueCloudMutation(() => upsertDebt(supabase!, activeUser.id, debt))
     },
-    [runCloudMutation],
+    [enqueueCloudMutation],
   )
 
   const removeDebt = useCallback(
@@ -626,9 +831,9 @@ export function useSupabaseFinance() {
       })
       const activeUser = userRef.current
       if (!supabase || !activeUser) return
-      void runCloudMutation(() => deleteDebtById(supabase!, activeUser.id, id))
+      void enqueueCloudMutation(() => deleteDebtById(supabase!, activeUser.id, id))
     },
-    [runCloudMutation],
+    [enqueueCloudMutation],
   )
 
   const saveBudgets = useCallback(
@@ -644,11 +849,16 @@ export function useSupabaseFinance() {
       })
       const activeUser = userRef.current
       if (!supabase || !activeUser) return
-      void runCloudMutation(() =>
-        upsertUserSettings(supabase!, activeUser.id, nextMonthlyBudget, nextCategoryBudgets),
+      void enqueueCloudMutation(() =>
+        upsertUserSettings(
+          supabase!,
+          activeUser.id,
+          nextMonthlyBudget,
+          nextCategoryBudgets,
+        ),
       )
     },
-    [runCloudMutation],
+    [enqueueCloudMutation],
   )
 
   const replaceAllData = useCallback(
@@ -657,21 +867,25 @@ export function useSupabaseFinance() {
       stateRef.current = nextState
       const activeUser = userRef.current
       if (!supabase || !activeUser) return
-      void runCloudMutation(() => replaceAllUserData(supabase!, activeUser.id, nextState))
+      // Supersedes any earlier queued row-level mutations with a single full state replacement
+      void enqueueCloudMutation(
+        () => replaceAllUserData(supabase!, activeUser.id, nextState),
+        true,
+      )
     },
-    [runCloudMutation],
+    [enqueueCloudMutation],
   )
 
   const saveNow = useCallback(async () => {
     const activeUser = userRef.current
     if (!supabase || !activeUser) return false
-    if (failedOpRef.current) {
-      return runCloudMutation(failedOpRef.current)
+    if (pendingQueueRef.current.length > 0) {
+      return flushMutationQueue()
     }
-    return runCloudMutation(() =>
+    return enqueueCloudMutation(() =>
       replaceAllUserData(supabase!, activeUser.id, stateRef.current),
     )
-  }, [runCloudMutation])
+  }, [enqueueCloudMutation, flushMutationQueue])
 
   const reloadFromCloud = useCallback(async () => {
     const activeUser = userRef.current

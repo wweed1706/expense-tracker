@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getCategoryMeta } from '../data/mockData'
+import { getApiAuthHeaders } from '../lib/supabase'
 import type {
   CategoryId,
   CategoryMeta,
@@ -253,9 +254,10 @@ export function AiChatBubble({
           amount,
         }))
 
+      const authHeaders = await getApiAuthHeaders()
       const res = await fetch('/api/ai/coach', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
         body: JSON.stringify({
           monthLabel,
           totalIncome: sum.totalIncome,

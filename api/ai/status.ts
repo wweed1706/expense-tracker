@@ -1,22 +1,9 @@
 import { getAiConfig } from '../_aiClient.js'
+import { jsonResponse } from '../_security.js'
 
-interface ApiRequest {
-  method?: string
-}
-
-interface ApiResponse {
-  status: (code: number) => ApiResponse
-  json: (body: unknown) => void
-}
-
-export default function handler(req: ApiRequest, res: ApiResponse) {
-  if (req.method !== 'GET') {
-    res.status(405).json({ error: 'Method not allowed' })
-    return
-  }
-
+export function GET(): Response {
   const cfg = getAiConfig()
-  res.status(200).json({
+  return jsonResponse({
     configured: cfg.configured,
     provider: cfg.provider,
     model: cfg.model,
