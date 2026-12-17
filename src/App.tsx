@@ -838,8 +838,8 @@ function App() {
     'Tài khoản'
 
   return (
-    <div className="claret-room flex min-h-screen items-start justify-center p-2.5 sm:p-4 lg:items-center lg:px-8 lg:py-4">
-      <div className="claret-shell mx-auto grid w-full max-w-[1780px] grid-cols-1 gap-4 rounded-[28px] p-3.5 sm:rounded-[34px] sm:p-5 lg:min-h-[calc(100dvh-2.25rem)] lg:grid-cols-[62px_minmax(0,1fr)] lg:gap-5">
+    <div className="claret-room flex min-h-screen items-start justify-center p-2.5 sm:p-3.5 lg:h-dvh lg:items-center lg:overflow-hidden lg:px-5 lg:py-3">
+      <div className="claret-shell mx-auto grid w-full max-w-[1460px] grid-cols-1 gap-3 rounded-[26px] p-3 sm:rounded-[30px] sm:p-4 lg:h-full lg:max-h-full lg:grid-cols-[54px_minmax(0,1fr)] lg:gap-3.5 lg:overflow-hidden">
         <Sidebar
           activePillar={activePillar}
           onSelectPillar={setActivePillar}
@@ -851,7 +851,7 @@ function App() {
           onCloseMobile={() => setIsMobileMenuOpen(false)}
         />
 
-        <div className="flex min-w-0 flex-col space-y-4">
+        <div className="flex min-h-0 min-w-0 flex-col space-y-2.5 lg:h-full">
           <Topbar
             activePillar={activePillar}
             financeSubTab={financeSubTab}
@@ -895,7 +895,7 @@ function App() {
 
           <main
             key={`${activePillar}-${activePillar === 'finance' ? financeSubTab : ''}`}
-            className="claret-view-enter flex-1 space-y-4"
+            className="claret-view-enter claret-scroll min-h-0 flex-1 space-y-3 lg:overflow-y-auto lg:pr-1"
           >
             {/* 1. Life Hub 360° */}
             {activePillar === 'hub' && (
@@ -945,7 +945,7 @@ function App() {
                   onOpenTransferModal={() => handleOpenTransferModal()}
                 />
 
-                <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+                <div className="grid grid-cols-1 gap-3 xl:grid-cols-12">
                   <div className="xl:col-span-8">
                     <CashflowChart data={cashflowData} />
                   </div>
@@ -958,7 +958,7 @@ function App() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+                <div className="grid grid-cols-1 gap-3 xl:grid-cols-12">
                   <div className="xl:col-span-8">
                     <TransactionList
                       compact

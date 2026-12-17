@@ -667,13 +667,13 @@ export function AiChatBubble({
         onClick={handleToggle}
         aria-label={isOpen ? 'Đóng trợ lý tài chính AI' : 'Mở trợ lý tài chính AI'}
         aria-expanded={isOpen}
-        title="Trợ lý tài chính AI · Nhập nhanh & Quét hóa đơn"
-        className="claret-card-brand fixed right-4 bottom-4 z-40 flex h-14 w-14 items-center justify-center rounded-full shadow-lg transition-transform duration-200 hover:scale-105 active:scale-95 sm:right-5 sm:bottom-5"
+        title="Trợ lý LifeFlow AI · Nhập nhanh & Quét hóa đơn"
+        className="claret-card-brand fixed right-4 bottom-4 z-40 flex h-12 w-12 items-center justify-center rounded-full shadow-lg transition-transform duration-200 hover:scale-105 active:scale-95 sm:right-5 sm:bottom-5"
       >
         {isOpen ? (
-          <X className="h-6 w-6 text-white" />
+          <X className="h-5 w-5 text-white" />
         ) : (
-          <Sparkles className="h-6 w-6 text-white" />
+          <Sparkles className="h-5 w-5 text-white" />
         )}
 
         {!isOpen && hasWarning && !hasOpenedOnce && (

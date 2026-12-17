@@ -129,12 +129,24 @@
 
 @layer base {
   html {
-    font-size: 14px;
+    font-size: 13.5px;
+  }
+
+  @media (min-width: 1024px) {
+    html {
+      font-size: 12px;
+    }
+  }
+
+  @media (min-width: 1600px) {
+    html {
+      font-size: 12.75px;
+    }
   }
 
   @media (min-width: 1920px) {
     html {
-      font-size: 15px;
+      font-size: 13.5px;
     }
   }
 

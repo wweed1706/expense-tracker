@@ -84,50 +84,49 @@ export function LifeHubView({
   ]
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* Row 1: Focal Claret Life Score Hero (8 cols) + 1-Tap Mood & Energy Check-in (4 cols) */}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        <section className="claret-card-brand relative overflow-hidden rounded-[28px] p-5 sm:p-6 xl:col-span-8">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white">
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>LifeFlow 360° · Hôm nay ({todayIso})</span>
-              </div>
-              <div className="mt-3 flex items-baseline gap-3">
-                <span className="text-4xl font-semibold tracking-[-1.2px] text-white tabular-nums sm:text-5xl">
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-12">
+        <section className="claret-card-brand relative overflow-hidden rounded-[24px] p-4 sm:p-4.5 xl:col-span-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-baseline gap-2">
+                <span className="text-3xl font-semibold tracking-[-1px] text-white tabular-nums sm:text-4xl">
                   {report.lifeScore}
                 </span>
                 <div>
-                  <span className="text-sm font-medium text-white/80">/ 100 điểm</span>
-                  <p className="text-sm font-semibold text-[#ffdbe5]">
-                    Trạng thái: {report.lifeLabel}
+                  <span className="text-xs font-medium text-white/80">/ 100</span>
+                  <p className="text-xs font-semibold text-[#ffdbe5]">
+                    {report.lifeLabel}
                   </p>
                 </div>
               </div>
-              <p className="mt-1.5 max-w-xl text-xs leading-relaxed text-white/80">
-                Chỉ số tổng hợp trực tiếp từ 6 trụ cột cuộc sống của bạn. Chạm vào bất kỳ trụ
-                cột nào bên dưới để đi sâu vào chi tiết.
+              <p className="max-w-md text-xs leading-snug text-white/80">
+                Chỉ số cân bằng 6 trụ cột cuộc sống hôm nay ({todayIso}). Chạm vào từng trụ cột để mở chi tiết.
               </p>
+            </div>
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white">
+              <Sparkles className="h-3 w-3" />
+              <span>LifeFlow 360°</span>
             </div>
           </div>
 
-          <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="mt-3.5 grid grid-cols-3 gap-2 sm:grid-cols-6">
             {pillarCards.map(({ id, label, score, icon: Icon }) => (
               <button
                 key={id}
                 type="button"
                 onClick={() => onSelectPillar(id)}
-                className="group flex flex-col justify-between rounded-[20px] border border-white/18 bg-white/10 p-3 text-left transition hover:bg-white/18"
+                className="group flex flex-col justify-between rounded-[18px] border border-white/18 bg-white/10 p-2.5 text-left transition hover:bg-white/18"
               >
                 <div className="flex items-center justify-between">
-                  <Icon className="h-4 w-4 text-white/90" />
-                  <ArrowUpRight className="h-3.5 w-3.5 text-white/60 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white" />
+                  <Icon className="h-3.5 w-3.5 text-white/90" />
+                  <ArrowUpRight className="h-3 w-3 text-white/60 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white" />
                 </div>
-                <div className="mt-2.5">
-                  <p className="text-lg font-bold text-white tabular-nums">{score}</p>
+                <div className="mt-1.5">
+                  <p className="text-base font-bold leading-tight text-white tabular-nums">{score}</p>
                   <p className="text-[11px] font-medium text-white/80">{label}</p>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-black/25">
+                  <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-black/25">
                     <div
                       className="h-full rounded-full bg-white transition-all duration-300"
                       style={{ width: `${score}%` }}
@@ -140,10 +139,10 @@ export function LifeHubView({
         </section>
 
         {/* 1-Tap Mood & Energy Card */}
-        <section className="claret-card flex flex-col justify-between rounded-[28px] p-5 xl:col-span-4">
+        <section className="claret-card flex flex-col justify-between rounded-[24px] p-4 xl:col-span-4">
           <div>
             <div className="flex items-center justify-between">
-              <h2 className="text-[18px] font-medium tracking-[-0.3px] text-[var(--ink)]">
+              <h2 className="text-[16px] font-medium tracking-[-0.3px] text-[var(--ink)]">
                 Nhịp{' '}
                 <em className="font-serif-accent text-[1.12em] text-[var(--brand)]">
                   tinh thần
@@ -157,16 +156,13 @@ export function LifeHubView({
                 Viết nhật ký →
               </button>
             </div>
-            <p className="mt-0.5 text-xs text-[var(--muted)]">
-              Chạm nhanh để ghi nhận cảm xúc & năng lượng hôm nay
-            </p>
 
             {/* Mood 1..5 */}
-            <div className="mt-4">
+            <div className="mt-2.5">
               <span className="text-[11px] font-semibold text-[var(--ink-2)]">
                 Tâm trạng hôm nay
               </span>
-              <div className="mt-1.5 grid grid-cols-5 gap-1.5">
+              <div className="mt-1 grid grid-cols-5 gap-1">
                 {MOOD_LEVELS.map((m) => {
                   const selected = todayMetric.mood === m.value
                   return (
@@ -174,14 +170,14 @@ export function LifeHubView({
                       key={m.value}
                       type="button"
                       onClick={() => onPatchTodayMetric({ mood: m.value })}
-                      className={`flex flex-col items-center rounded-[16px] border py-2 text-center transition ${
+                      className={`flex flex-col items-center rounded-[14px] border py-1.5 text-center transition ${
                         selected
                           ? 'border-[var(--brand)] bg-[var(--brand)] text-white shadow-sm'
                           : 'border-[var(--line)] bg-[var(--soft)] text-[var(--ink-2)] hover:bg-[var(--soft-2)]'
                       }`}
                     >
-                      <span className="text-base leading-none">{m.emoji}</span>
-                      <span className="mt-1 text-[10px] font-medium">{m.label}</span>
+                      <span className="text-sm leading-none">{m.emoji}</span>
+                      <span className="mt-0.5 text-[10px] font-medium">{m.label}</span>
                     </button>
                   )
                 })}
@@ -189,7 +185,7 @@ export function LifeHubView({
             </div>
 
             {/* Energy 1..5 */}
-            <div className="mt-3.5">
+            <div className="mt-2.5">
               <div className="flex items-center justify-between text-[11px]">
                 <span className="inline-flex items-center gap-1 font-semibold text-[var(--ink-2)]">
                   <BatteryCharging className="h-3.5 w-3.5 text-[var(--green)]" />
@@ -199,7 +195,7 @@ export function LifeHubView({
                   {todayMetric.energy ? `${todayMetric.energy}/5` : 'Chưa chọn'}
                 </span>
               </div>
-              <div className="mt-1.5 grid grid-cols-5 gap-1.5">
+              <div className="mt-1 grid grid-cols-5 gap-1">
                 {[1, 2, 3, 4, 5].map((lvl) => {
                   const active = (todayMetric.energy ?? 0) >= lvl
                   return (
@@ -208,7 +204,7 @@ export function LifeHubView({
                       type="button"
                       onClick={() => onPatchTodayMetric({ energy: lvl })}
                       aria-label={`Năng lượng mức ${lvl}`}
-                      className={`h-8 rounded-full border text-xs font-bold tabular-nums transition ${
+                      className={`h-7 rounded-full border text-xs font-bold tabular-nums transition ${
                         active
                           ? 'border-[var(--green)] bg-[var(--green)] text-white'
                           : 'border-[var(--line)] bg-[var(--soft)] text-[var(--muted)] hover:bg-[var(--soft-2)]'
@@ -224,10 +220,10 @@ export function LifeHubView({
         </section>
       </div>
 
-      {/* Row 2: 3 Quick Interactive Bento Widgets (Hydration & Sleep | Habits | Tasks & Finance) */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      {/* Row 2: 3 Quick Interactive Bento Widgets */}
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
         {/* Widget 1: Hydration & Sleep Quick Buttons */}
-        <section className="claret-card flex flex-col justify-between rounded-[26px] p-5 lg:col-span-4">
+        <section className="claret-card flex flex-col justify-between rounded-[24px] p-4 lg:col-span-4">
           <div>
             <div className="flex items-center justify-between">
               <h2 className="text-[17px] font-medium tracking-[-0.3px] text-[var(--ink)]">
@@ -332,7 +328,7 @@ export function LifeHubView({
         </section>
 
         {/* Widget 2: Today's Habits 1-Tap Checklist */}
-        <section className="claret-card flex flex-col justify-between rounded-[26px] p-5 lg:col-span-4">
+        <section className="claret-card flex flex-col justify-between rounded-[24px] p-4 lg:col-span-4">
           <div>
             <div className="flex items-center justify-between">
               <h2 className="text-[17px] font-medium tracking-[-0.3px] text-[var(--ink)]">
@@ -408,7 +404,7 @@ export function LifeHubView({
         </section>
 
         {/* Widget 3: Priority Tasks + Finance Pulse */}
-        <section className="claret-card flex flex-col justify-between rounded-[26px] p-5 lg:col-span-4">
+        <section className="claret-card flex flex-col justify-between rounded-[24px] p-4 lg:col-span-4">
           <div>
             <div className="flex items-center justify-between">
               <h2 className="text-[17px] font-medium tracking-[-0.3px] text-[var(--ink)]">
@@ -501,7 +497,7 @@ export function LifeHubView({
       </div>
 
       {/* Row 3: Cross-Domain Correlation & Smart Insights Strip */}
-      <section className="claret-card rounded-[26px] p-5">
+      <section className="claret-card rounded-[24px] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-[18px] font-medium tracking-[-0.3px] text-[var(--ink)]">

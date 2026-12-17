@@ -101,22 +101,22 @@ export function Topbar({
   const showMonthPicker = activePillar === 'finance' || activePillar === 'settings'
 
   return (
-    <header className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-3">
+    <header className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+      <div className="flex items-center gap-2.5">
         <button
           type="button"
           onClick={onOpenMobileMenu}
           aria-label="Mở menu"
-          className="flex h-11 w-11 items-center justify-center rounded-full border border-[var(--edge-card)] bg-[var(--soft-2)] text-[var(--ink)] transition hover:bg-[var(--soft-3)] lg:hidden"
+          className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--edge-card)] bg-[var(--soft-2)] text-[var(--ink)] transition hover:bg-[var(--soft-3)] lg:hidden"
         >
           <Menu className="h-4 w-4" />
         </button>
 
         <div>
-          <p className="text-xs font-medium text-[var(--muted)]">
+          <p className="text-[11px] font-medium text-[var(--muted)]">
             {greetingLabel} · <span className="text-[var(--ink-2)]">{userLabel}</span>
           </p>
-          <h1 className="text-[22px] font-medium leading-tight tracking-[-0.5px] text-[var(--ink)] sm:text-[26px]">
+          <h1 className="text-[19px] font-medium leading-tight tracking-[-0.4px] text-[var(--ink)] sm:text-[22px]">
             {lead}{' '}
             <em className="font-serif-accent text-[1.12em] text-[var(--brand)]">
               {accent}
@@ -181,25 +181,25 @@ export function Topbar({
         )}
 
         {showMonthPicker && (
-          <div className="flex h-10 items-center rounded-full border border-[var(--edge-card)] bg-[var(--soft-2)] px-1.5">
+          <div className="flex h-9 items-center rounded-full border border-[var(--edge-card)] bg-[var(--soft-2)] px-1">
             <button
               type="button"
               onClick={onPrevMonth}
               aria-label="Tháng trước"
-              className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted)] transition hover:bg-[var(--soft-3)] hover:text-[var(--ink)]"
+              className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--muted)] transition hover:bg-[var(--soft-3)] hover:text-[var(--ink)]"
             >
-              <ChevronLeft className="h-4 w-4" />
+              <ChevronLeft className="h-3.5 w-3.5" />
             </button>
-            <span className="min-w-24 px-1.5 text-center text-xs font-medium text-[var(--ink)] sm:min-w-28 sm:text-sm">
+            <span className="min-w-22 px-1.5 text-center text-xs font-medium text-[var(--ink)]">
               {monthLabel}
             </span>
             <button
               type="button"
               onClick={onNextMonth}
               aria-label="Tháng sau"
-              className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted)] transition hover:bg-[var(--soft-3)] hover:text-[var(--ink)]"
+              className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--muted)] transition hover:bg-[var(--soft-3)] hover:text-[var(--ink)]"
             >
-              <ChevronRight className="h-4 w-4" />
+              <ChevronRight className="h-3.5 w-3.5" />
             </button>
           </div>
         )}
@@ -209,7 +209,7 @@ export function Topbar({
           onClick={onToggleTheme}
           aria-label={theme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
           title={theme === 'dark' ? 'Giao diện sáng' : 'Giao diện tối'}
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--edge-card)] bg-[var(--soft-2)] text-[var(--ink)] transition hover:bg-[var(--soft-3)]"
+          className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--edge-card)] bg-[var(--soft-2)] text-[var(--ink)] transition hover:bg-[var(--soft-3)]"
         >
           {theme === 'dark' ? (
             <Sun className="h-4 w-4" />
@@ -221,9 +221,9 @@ export function Topbar({
         <button
           type="button"
           onClick={onOpenAddModal}
-          className="inline-flex h-10 items-center gap-2 rounded-full bg-[var(--brand)] px-4 text-sm font-medium text-white shadow-md shadow-[var(--brand)]/25 transition hover:brightness-110 active:scale-[0.98] sm:px-5"
+          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--brand)] px-3.5 text-xs font-semibold text-white shadow-md shadow-[var(--brand)]/25 transition hover:brightness-110 active:scale-[0.98] sm:px-4"
         >
-          <Plus className="h-4 w-4" />
+          <Plus className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">Thêm giao dịch</span>
         </button>
       </div>
