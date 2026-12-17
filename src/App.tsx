@@ -4,12 +4,18 @@ import { AiChatBubble } from './components/AiChatBubble'
 import { BudgetAlertBanner } from './components/BudgetAlertBanner'
 import { CashflowChart } from './components/CashflowChart'
 import { CategoryBreakdown } from './components/CategoryBreakdown'
-import { Sidebar, type DashboardTab } from './components/Sidebar'
+import { FinanceSubNav } from './components/FinanceSubNav'
+import { Sidebar } from './components/Sidebar'
 import { SpendingDonutCard } from './components/SpendingDonutCard'
 import { SummaryCards, type PeriodComparison } from './components/SummaryCards'
 import { Topbar } from './components/Topbar'
 import { TransactionList } from './components/TransactionList'
 import { WalletStrip } from './components/WalletStrip'
+import {
+  createEmptyLifeState,
+  createSampleLifeState,
+  getLocalDateIso,
+} from './data/lifeMockData'
 import {
   buildCategoryMap,
   createInitialTransactions,
@@ -24,7 +30,9 @@ import {
 } from './data/mockData'
 import { usePwaInstall } from './hooks/usePwaInstall'
 import { useSupabaseFinance } from './hooks/useSupabaseFinance'
+import { useSupabaseLife } from './hooks/useSupabaseLife'
 import { useTheme } from './hooks/useTheme'
+import type { AppPillar, FinanceSubTab, FocusSession, Habit, TaskItem } from './types/life'
 import type {
   CategoryId,
   CategoryMeta,
@@ -51,9 +59,32 @@ import {
   getMonthKey,
   summarizeTransactions,
 } from './utils/finance'
+import { buildSmartCoachReport } from './utils/insights'
+import { buildHolisticLifeReport } from './utils/lifeInsights'
 
+// Lazy-loaded Screens & Pillars for optimal initial bundle weight
 const AuthScreen = lazy(() =>
   import('./components/AuthScreen').then((m) => ({ default: m.AuthScreen })),
+)
+const LifeHubView = lazy(() =>
+  import('./components/life/LifeHubView').then((m) => ({ default: m.LifeHubView })),
+)
+const HabitsView = lazy(() =>
+  import('./components/life/HabitsView').then((m) => ({ default: m.HabitsView })),
+)
+const HealthView = lazy(() =>
+  import('./components/life/HealthView').then((m) => ({ default: m.HealthView })),
+)
+const ProductivityView = lazy(() =>
+  import('./components/life/ProductivityView').then((m) => ({
+    default: m.ProductivityView,
+  })),
+)
+const LearningView = lazy(() =>
+  import('./components/life/LearningView').then((m) => ({ default: m.LearningView })),
+)
+const JournalView = lazy(() =>
+  import('./components/life/JournalView').then((m) => ({ default: m.JournalView })),
 )
 const WalletsView = lazy(() =>
   import('./components/WalletsView').then((m) => ({ default: m.WalletsView })),
@@ -86,7 +117,7 @@ function ViewFallback() {
     <div className="claret-card flex min-h-[320px] items-center justify-center rounded-[26px] p-8">
       <div className="flex items-center gap-2 text-xs font-medium text-[var(--muted)]">
         <Loader2 className="h-4 w-4 animate-spin text-[var(--brand)]" />
-        <span>Đang tải giao diện...</span>
+        <span>Đang tải phân hệ...</span>
       </div>
     </div>
   )
@@ -100,6 +131,7 @@ interface ToastState {
 function App() {
   const { theme, toggleTheme } = useTheme()
   const cloud = useSupabaseFinance()
+  const life = useSupabaseLife(cloud.user)
   const pwa = usePwaInstall()
 
   const {
@@ -113,7 +145,8 @@ function App() {
     debts,
   } = cloud.state
 
-  const [activeTab, setActiveTab] = useState<DashboardTab>('overview')
+  const [activePillar, setActivePillar] = useState<AppPillar>('hub')
+  const [financeSubTab, setFinanceSubTab] = useState<FinanceSubTab>('overview')
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
 
   const [selectedDate, setSelectedDate] = useState(() => {
@@ -136,6 +169,8 @@ function App() {
   const [toast, setToast] = useState<ToastState | null>(null)
   const toastTimerRef = useRef<number | null>(null)
 
+  const todayIso = getLocalDateIso()
+
   const showToast = (nextToast: ToastState, durationMs = 4500) => {
     setToast(nextToast)
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
@@ -152,18 +187,19 @@ function App() {
 
   const isDashboardReady = Boolean(cloud.user && cloud.dataReady)
 
-  // Keyboard shortcuts: N = add transaction, 1-6 = switch dashboard tabs
+  // Keyboard shortcuts: N = add transaction, 1-8 = switch 8 LifeFlow Pillars
   useEffect(() => {
     if (!isDashboardReady) return
 
-    const tabMap: Record<string, DashboardTab> = {
-      '1': 'overview',
-      '2': 'wallets',
-      '3': 'transactions',
-      '4': 'debts',
-      '5': 'budgets',
-      '6': 'analytics',
-      '7': 'settings',
+    const pillarMap: Record<string, AppPillar> = {
+      '1': 'hub',
+      '2': 'finance',
+      '3': 'habits',
+      '4': 'health',
+      '5': 'productivity',
+      '6': 'learning',
+      '7': 'journal',
+      '8': 'settings',
     }
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -188,10 +224,10 @@ function App() {
         return
       }
 
-      const nextTab = tabMap[e.key]
-      if (nextTab && !isModalOpen) {
+      const nextPillar = pillarMap[e.key]
+      if (nextPillar && !isModalOpen) {
         e.preventDefault()
-        setActiveTab(nextTab)
+        setActivePillar(nextPillar)
       }
     }
 
@@ -268,6 +304,29 @@ function App() {
     [monthlyTransactions],
   )
 
+  const financeReport = useMemo(
+    () =>
+      buildSmartCoachReport(
+        transactions,
+        selectedDate,
+        categoryMap,
+        monthlyBudget,
+        savingsGoals,
+      ),
+    [transactions, selectedDate, categoryMap, monthlyBudget, savingsGoals],
+  )
+
+  const holisticReport = useMemo(
+    () =>
+      buildHolisticLifeReport({
+        lifeState: life.lifeState,
+        transactions,
+        financeHealthScore: financeReport.healthScore,
+        todayIso,
+      }),
+    [life.lifeState, transactions, financeReport.healthScore, todayIso],
+  )
+
   const budgetAlerts = useMemo(
     () =>
       computeBudgetAlerts(
@@ -314,7 +373,7 @@ function App() {
   const defaultModalDate = useMemo(() => {
     const now = new Date()
     if (getMonthKey(now) === monthKey) {
-      return now.toISOString().slice(0, 10)
+      return getLocalDateIso(now)
     }
     return `${monthKey}-01`
   }, [monthKey])
@@ -436,7 +495,8 @@ function App() {
 
   const handleFilterTransactionsByWallet = (walletId: string) => {
     setSelectedWallet(walletId)
-    setActiveTab('transactions')
+    setActivePillar('finance')
+    setFinanceSubTab('transactions')
   }
 
   const handleUpdateMonthlyBudget = (nextBudget: number) => {
@@ -591,7 +651,6 @@ function App() {
     cloud.saveDebt(updatedDebt, true)
 
     if (syncWallet) {
-      const todayIso = new Date().toISOString().slice(0, 10)
       const tx: Transaction = {
         id: `tx-debt-${Date.now()}`,
         title:
@@ -615,6 +674,27 @@ function App() {
     })
   }
 
+  // --- Life OS Action Wrappers ---
+
+  const handleAddHabit = (data: Omit<Habit, 'id'>) => {
+    const created: Habit = { ...data, id: `hab-${Date.now()}` }
+    life.saveHabit(created, false)
+    showToast({ message: `Đã thêm thói quen "${created.title}"` })
+  }
+
+  const handleAddTask = (data: Omit<TaskItem, 'id'>) => {
+    const created: TaskItem = { ...data, id: `tsk-${Date.now()}` }
+    life.saveTask(created, false)
+  }
+
+  const handleRecordFocus = (data: Omit<FocusSession, 'id'>) => {
+    const created: FocusSession = { ...data, id: `foc-${Date.now()}` }
+    life.recordFocusSession(created)
+    showToast({
+      message: `Đã ghi nhận phiên tập trung ${created.durationMinutes} phút`,
+    })
+  }
+
   const handleExportCsv = () => {
     exportTransactionsToCsv(transactions, categoryMap, walletMap)
     showToast({ message: 'Đã xuất file CSV (hỗ trợ Excel tiếng Việt)' })
@@ -630,8 +710,9 @@ function App() {
       recurringItems,
       savingsGoals,
       debts,
+      lifeState: life.lifeState,
     })
-    showToast({ message: 'Đã tải xuống file sao lưu JSON' })
+    showToast({ message: 'Đã tải xuống bản sao lưu LifeFlow JSON v3' })
   }
 
   const handleImportJson = (rawText: string) => {
@@ -661,8 +742,13 @@ function App() {
       savingsGoals: parsed.savingsGoals ?? savingsGoals,
       debts: parsed.debts ?? debts,
     })
+
+    if (parsed.lifeState) {
+      life.replaceLifeData(parsed.lifeState)
+    }
+
     showToast({
-      message: `Đã khôi phục ${parsed.transactions.length} giao dịch và đồng bộ lên Supabase`,
+      message: `Đã khôi phục dữ liệu LifeFlow (${parsed.transactions.length} giao dịch) thành công`,
     })
   }
 
@@ -677,19 +763,22 @@ function App() {
       savingsGoals: [...DEFAULT_SAVINGS_GOALS],
       debts: [],
     })
-    showToast({ message: 'Đã nạp dữ liệu mẫu (gồm 4 ví) và lưu lên Supabase' })
+    life.replaceLifeData(createSampleLifeState())
+    showToast({ message: 'Đã nạp bộ dữ liệu mẫu LifeFlow 360° toàn diện' })
   }
 
   const handleClearAllData = () => {
     cloud.clearTransactions()
-    showToast({ message: 'Đã xóa toàn bộ giao dịch trên Supabase' })
+    life.replaceLifeData(createEmptyLifeState())
+    showToast({ message: 'Đã làm mới dữ liệu giao dịch & nhật ký để bắt đầu dùng thật' })
   }
 
   const handleSignOut = async () => {
     setIsModalOpen(false)
     setEditingTransaction(null)
     setToast(null)
-    setActiveTab('overview')
+    setActivePillar('hub')
+    setFinanceSubTab('overview')
     setSelectedWallet('all')
     await cloud.signOut()
   }
@@ -702,7 +791,7 @@ function App() {
           <div className="h-12 w-12 overflow-hidden rounded-[14px] shadow-md shadow-[var(--brand)]/30">
             <img
               src="/icon-192.png"
-              alt="ExpenseFlow"
+              alt="LifeFlow"
               className="h-full w-full object-cover"
             />
           </div>
@@ -711,7 +800,7 @@ function App() {
             <span>
               {cloud.authLoading
                 ? 'Đang kiểm tra phiên đăng nhập...'
-                : 'Đang tải dữ liệu từ Supabase...'}
+                : 'Đang tải hệ điều hành LifeFlow...'}
             </span>
           </div>
         </div>
@@ -719,7 +808,7 @@ function App() {
     )
   }
 
-  // 2. Auth Gate: must sign up / sign in before accessing the app
+  // 2. Auth Gate
   if (!cloud.user) {
     return (
       <Suspense
@@ -752,8 +841,8 @@ function App() {
     <div className="claret-room flex min-h-screen items-start justify-center p-2.5 sm:p-4 lg:items-center lg:px-8 lg:py-4">
       <div className="claret-shell mx-auto grid w-full max-w-[1780px] grid-cols-1 gap-4 rounded-[28px] p-3.5 sm:rounded-[34px] sm:p-5 lg:min-h-[calc(100dvh-2.25rem)] lg:grid-cols-[62px_minmax(0,1fr)] lg:gap-5">
         <Sidebar
-          activeTab={activeTab}
-          onSelectTab={setActiveTab}
+          activePillar={activePillar}
+          onSelectPillar={setActivePillar}
           theme={theme}
           onToggleTheme={toggleTheme}
           onOpenAddModal={handleOpenAddModal}
@@ -764,7 +853,9 @@ function App() {
 
         <div className="flex min-w-0 flex-col space-y-4">
           <Topbar
-            activeTab={activeTab}
+            activePillar={activePillar}
+            financeSubTab={financeSubTab}
+            lifeScore={holisticReport.lifeScore}
             monthLabel={monthLabel}
             theme={theme}
             userLabel={userLabel}
@@ -775,6 +866,7 @@ function App() {
             onPrevMonth={handlePrevMonth}
             onNextMonth={handleNextMonth}
             onOpenAddModal={handleOpenAddModal}
+            onSelectPillar={setActivePillar}
             onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
           />
 
@@ -794,12 +886,46 @@ function App() {
             </div>
           )}
 
-          <main key={activeTab} className="claret-view-enter flex-1 space-y-4">
-            {activeTab === 'overview' && (
+          {activePillar === 'finance' && (
+            <FinanceSubNav
+              activeSubTab={financeSubTab}
+              onSelectSubTab={setFinanceSubTab}
+            />
+          )}
+
+          <main
+            key={`${activePillar}-${activePillar === 'finance' ? financeSubTab : ''}`}
+            className="claret-view-enter flex-1 space-y-4"
+          >
+            {/* 1. Life Hub 360° */}
+            {activePillar === 'hub' && (
+              <Suspense fallback={<ViewFallback />}>
+                <LifeHubView
+                  todayIso={todayIso}
+                  report={holisticReport}
+                  habits={life.lifeState.habits}
+                  tasks={life.lifeState.tasks}
+                  totalNetWorth={walletBalances.totalNetWorth}
+                  monthlyExpense={summary.totalExpense}
+                  monthlyBudget={monthlyBudget}
+                  onSelectPillar={setActivePillar}
+                  onToggleHabitToday={(habitId) =>
+                    life.toggleHabitDate(habitId, todayIso)
+                  }
+                  onToggleTaskDone={life.toggleTaskDone}
+                  onPatchTodayMetric={(patch) =>
+                    life.patchDailyMetric(todayIso, patch)
+                  }
+                />
+              </Suspense>
+            )}
+
+            {/* 2. Finance Pillar (All 6 sub-tabs preserved) */}
+            {activePillar === 'finance' && financeSubTab === 'overview' && (
               <>
                 <BudgetAlertBanner
                   alerts={budgetAlerts}
-                  onOpenBudgetsTab={() => setActiveTab('budgets')}
+                  onOpenBudgetsTab={() => setFinanceSubTab('budgets')}
                 />
 
                 <SummaryCards
@@ -815,7 +941,7 @@ function App() {
                   items={walletBalances.items}
                   totalNetWorth={walletBalances.totalNetWorth}
                   onSelectWallet={handleFilterTransactionsByWallet}
-                  onOpenWalletsTab={() => setActiveTab('wallets')}
+                  onOpenWalletsTab={() => setFinanceSubTab('wallets')}
                   onOpenTransferModal={() => handleOpenTransferModal()}
                 />
 
@@ -867,7 +993,7 @@ function App() {
               </>
             )}
 
-            {activeTab === 'wallets' && (
+            {activePillar === 'finance' && financeSubTab === 'wallets' && (
               <Suspense fallback={<ViewFallback />}>
                 <WalletsView
                   items={walletBalances.items}
@@ -880,7 +1006,7 @@ function App() {
               </Suspense>
             )}
 
-            {activeTab === 'transactions' && (
+            {activePillar === 'finance' && financeSubTab === 'transactions' && (
               <TransactionList
                 title="Toàn bộ"
                 accentWord="giao dịch"
@@ -902,7 +1028,7 @@ function App() {
               />
             )}
 
-            {activeTab === 'debts' && (
+            {activePillar === 'finance' && financeSubTab === 'debts' && (
               <Suspense fallback={<ViewFallback />}>
                 <DebtsView
                   debts={debts}
@@ -915,7 +1041,7 @@ function App() {
               </Suspense>
             )}
 
-            {activeTab === 'budgets' && (
+            {activePillar === 'finance' && financeSubTab === 'budgets' && (
               <Suspense fallback={<ViewFallback />}>
                 <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
                   <div className="xl:col-span-8">
@@ -939,7 +1065,7 @@ function App() {
               </Suspense>
             )}
 
-            {activeTab === 'analytics' && (
+            {activePillar === 'finance' && financeSubTab === 'analytics' && (
               <Suspense fallback={<ViewFallback />}>
                 <AnalyticsView
                   transactions={transactions}
@@ -953,7 +1079,85 @@ function App() {
               </Suspense>
             )}
 
-            {activeTab === 'settings' && (
+            {/* 3. Habits & Discipline */}
+            {activePillar === 'habits' && (
+              <Suspense fallback={<ViewFallback />}>
+                <HabitsView
+                  todayIso={todayIso}
+                  habits={life.lifeState.habits}
+                  habitLogs={life.lifeState.habitLogs}
+                  streaks={holisticReport.habitStreaks}
+                  heatmap={holisticReport.heatmap}
+                  weeklyRatePct={holisticReport.aiContext.habitsSummary.weeklyRatePct}
+                  onToggleHabitDate={life.toggleHabitDate}
+                  onAddHabit={handleAddHabit}
+                  onDeleteHabit={life.removeHabit}
+                />
+              </Suspense>
+            )}
+
+            {/* 4. Health & Vitality */}
+            {activePillar === 'health' && (
+              <Suspense fallback={<ViewFallback />}>
+                <HealthView
+                  todayIso={todayIso}
+                  todayMetric={holisticReport.todayMetric}
+                  dailyMetrics={life.lifeState.dailyMetrics}
+                  avgSleep7d={holisticReport.aiContext.healthSummary.avgSleep7d}
+                  weeklyWorkoutMin={
+                    holisticReport.aiContext.healthSummary.weeklyWorkoutMin
+                  }
+                  latestWeightKg={holisticReport.aiContext.healthSummary.latestWeightKg}
+                  onPatchDailyMetric={life.patchDailyMetric}
+                />
+              </Suspense>
+            )}
+
+            {/* 5. Productivity, Pomodoro & Life Goals */}
+            {activePillar === 'productivity' && (
+              <Suspense fallback={<ViewFallback />}>
+                <ProductivityView
+                  todayIso={todayIso}
+                  tasks={life.lifeState.tasks}
+                  focusSessions={life.lifeState.focusSessions}
+                  lifeGoals={life.lifeState.lifeGoals}
+                  weeklyFocusMin={holisticReport.aiContext.focusSummary.weeklyFocusMin}
+                  onAddTask={handleAddTask}
+                  onToggleTaskDone={life.toggleTaskDone}
+                  onDeleteTask={life.removeTask}
+                  onRecordFocusSession={handleRecordFocus}
+                  onSaveLifeGoal={life.saveLifeGoal}
+                  onDeleteLifeGoal={life.removeLifeGoal}
+                />
+              </Suspense>
+            )}
+
+            {/* 6. Learning & Reading */}
+            {activePillar === 'learning' && (
+              <Suspense fallback={<ViewFallback />}>
+                <LearningView
+                  items={life.lifeState.learningItems}
+                  onSaveItem={life.saveLearningItem}
+                  onDeleteItem={life.removeLearningItem}
+                />
+              </Suspense>
+            )}
+
+            {/* 7. Mood & Daily Journal */}
+            {activePillar === 'journal' && (
+              <Suspense fallback={<ViewFallback />}>
+                <JournalView
+                  todayIso={todayIso}
+                  dailyMetrics={life.lifeState.dailyMetrics}
+                  avgMood7d={holisticReport.aiContext.wellbeingSummary.avgMood7d}
+                  avgEnergy7d={holisticReport.aiContext.wellbeingSummary.avgEnergy7d}
+                  onPatchDailyMetric={life.patchDailyMetric}
+                />
+              </Suspense>
+            )}
+
+            {/* 8. Settings & Backup v3 */}
+            {activePillar === 'settings' && (
               <Suspense fallback={<ViewFallback />}>
                 <SettingsView
                   monthLabel={monthLabel}
@@ -961,6 +1165,7 @@ function App() {
                   categoryMap={categoryMap}
                   recurringItems={recurringItems}
                   transactionCount={transactions.length}
+                  lifeSchemaReady={life.lifeSchemaReady}
                   onAddCategory={handleAddCategory}
                   onDeleteCategory={handleDeleteCategory}
                   onAddRecurring={handleAddRecurring}
@@ -986,7 +1191,12 @@ function App() {
                     },
                     signOut: handleSignOut,
                     saveNow: cloud.saveNow,
-                    reloadFromCloud: cloud.reloadFromCloud,
+                    reloadFromCloud: async () => {
+                      await Promise.all([
+                        cloud.reloadFromCloud(),
+                        life.reloadLifeFromCloud(),
+                      ])
+                    },
                   }}
                   pwa={{
                     canInstall: pwa.canInstall,
@@ -1045,6 +1255,7 @@ function App() {
         walletMap={walletMap}
         monthlyBudget={monthlyBudget}
         savingsGoals={savingsGoals}
+        holisticReport={holisticReport}
         onQuickSave={(tx) => handleSaveTransaction(tx)}
         onOpenPrefilledModal={handleOpenPrefilledModal}
         onOpenReceiptScanner={() => setIsReceiptModalOpen(true)}

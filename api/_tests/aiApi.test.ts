@@ -131,7 +131,19 @@ describe('Serverless AI API security & resilience', () => {
         totalIncome: 20_000_000,
         totalExpense: 12_000_000,
         savingsRate: 40,
-        question: 'Mình chi tiêu ổn không?',
+        lifeContext: {
+          lifeScore: 82,
+          pillarScores: {
+            finance: 85,
+            habits: 80,
+            health: 78,
+            focus: 84,
+            learning: 80,
+            wellbeing: 85,
+          },
+          correlations: ['Ngủ đủ 7.5h giúp giảm chi tiêu xung động'],
+        },
+        question: 'Mình chi tiêu và sinh hoạt ổn không?',
       }),
     })
 

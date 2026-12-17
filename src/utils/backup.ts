@@ -87,10 +87,10 @@ export function exportTransactionsToCsv(
 
 export function exportAppBackupToJson(
   data: Omit<AppBackupData, 'version' | 'exportedAt'>,
-  filename = `expense-tracker-backup-${new Date().toISOString().slice(0, 10)}.json`,
+  filename = `lifeflow-backup-${new Date().toISOString().slice(0, 10)}.json`,
 ) {
   const payload: AppBackupData = {
-    version: 2,
+    version: 3,
     exportedAt: new Date().toISOString(),
     ...data,
   }
@@ -127,8 +127,26 @@ export function parseBackupJson(rawText: string): AppBackupData | null {
         )
       : undefined
 
+    const rawLife = parsed.lifeState
+    const validLifeState =
+      rawLife && typeof rawLife === 'object'
+        ? {
+            habits: Array.isArray(rawLife.habits) ? rawLife.habits : [],
+            habitLogs: Array.isArray(rawLife.habitLogs) ? rawLife.habitLogs : [],
+            dailyMetrics: Array.isArray(rawLife.dailyMetrics) ? rawLife.dailyMetrics : [],
+            tasks: Array.isArray(rawLife.tasks) ? rawLife.tasks : [],
+            focusSessions: Array.isArray(rawLife.focusSessions)
+              ? rawLife.focusSessions
+              : [],
+            lifeGoals: Array.isArray(rawLife.lifeGoals) ? rawLife.lifeGoals : [],
+            learningItems: Array.isArray(rawLife.learningItems)
+              ? rawLife.learningItems
+              : [],
+          }
+        : undefined
+
     return {
-      version: parsed.version === 2 ? 2 : 1,
+      version: parsed.version === 3 ? 3 : parsed.version === 2 ? 2 : 1,
       exportedAt: parsed.exportedAt ?? new Date().toISOString(),
       wallets: validWallets && validWallets.length > 0 ? validWallets : undefined,
       transactions: validTransactions,
@@ -148,6 +166,7 @@ export function parseBackupJson(rawText: string): AppBackupData | null {
         ? parsed.savingsGoals
         : undefined,
       debts: Array.isArray(parsed.debts) ? parsed.debts : undefined,
+      lifeState: validLifeState,
     }
   } catch {
     return null

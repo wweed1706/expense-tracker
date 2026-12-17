@@ -7,14 +7,17 @@ import {
   Menu,
   Moon,
   Plus,
+  Sparkles,
   Sun,
 } from 'lucide-react'
 import type { CloudSyncStatus } from '../hooks/useSupabaseFinance'
 import type { Theme } from '../hooks/useTheme'
-import type { DashboardTab } from './Sidebar'
+import type { AppPillar, FinanceSubTab } from '../types/life'
 
 interface TopbarProps {
-  activeTab: DashboardTab
+  activePillar: AppPillar
+  financeSubTab: FinanceSubTab
+  lifeScore: number
   monthLabel: string
   theme: Theme
   userLabel: string
@@ -25,17 +28,28 @@ interface TopbarProps {
   onPrevMonth: () => void
   onNextMonth: () => void
   onOpenAddModal: () => void
+  onSelectPillar: (pillar: AppPillar) => void
   onOpenMobileMenu: () => void
 }
 
-const TAB_HEADINGS: Record<DashboardTab, { lead: string; accent: string }> = {
+const PILLAR_HEADINGS: Record<AppPillar, { lead: string; accent: string }> = {
+  hub: { lead: 'Bàn điều khiển', accent: 'cuộc sống' },
+  finance: { lead: 'Quản trị', accent: 'tài chính' },
+  habits: { lead: 'Thói quen &', accent: 'kỷ luật' },
+  health: { lead: 'Sức khỏe &', accent: 'năng lượng' },
+  productivity: { lead: 'Công việc &', accent: 'tập trung' },
+  learning: { lead: 'Học tập &', accent: 'tri thức' },
+  journal: { lead: 'Tâm trạng &', accent: 'nhật ký' },
+  settings: { lead: 'Cài đặt &', accent: 'hệ thống' },
+}
+
+const FINANCE_SUB_HEADINGS: Record<FinanceSubTab, { lead: string; accent: string }> = {
   overview: { lead: 'Tổng quan', accent: 'tài chính' },
   wallets: { lead: 'Quản lý', accent: 'ví tiền' },
   transactions: { lead: 'Danh sách', accent: 'giao dịch' },
   debts: { lead: 'Sổ nợ &', accent: 'cho vay' },
   budgets: { lead: 'Ngân sách', accent: 'trong tháng' },
   analytics: { lead: 'Báo cáo', accent: 'dòng tiền' },
-  settings: { lead: 'Cài đặt &', accent: 'dữ liệu' },
 }
 
 const WEEKDAYS_VI = [
@@ -63,7 +77,9 @@ function getDynamicGreeting(): string {
 }
 
 export function Topbar({
-  activeTab,
+  activePillar,
+  financeSubTab,
+  lifeScore,
   monthLabel,
   theme,
   userLabel,
@@ -74,10 +90,15 @@ export function Topbar({
   onPrevMonth,
   onNextMonth,
   onOpenAddModal,
+  onSelectPillar,
   onOpenMobileMenu,
 }: TopbarProps) {
-  const { lead, accent } = TAB_HEADINGS[activeTab]
+  const { lead, accent } =
+    activePillar === 'finance'
+      ? FINANCE_SUB_HEADINGS[financeSubTab]
+      : PILLAR_HEADINGS[activePillar]
   const greetingLabel = getDynamicGreeting()
+  const showMonthPicker = activePillar === 'finance' || activePillar === 'settings'
 
   return (
     <header className="flex flex-wrap items-center justify-between gap-3">
@@ -104,7 +125,19 @@ export function Topbar({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+      <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+        {activePillar !== 'hub' && (
+          <button
+            type="button"
+            onClick={() => onSelectPillar('hub')}
+            title="Điểm cân bằng LifeFlow 360° — Nhấn để về Life Hub"
+            className="hidden h-9 items-center gap-1.5 rounded-full border border-[var(--brand)]/25 bg-[var(--brand-soft)]/70 px-3 text-xs font-semibold text-[var(--brand)] transition hover:bg-[var(--brand-soft)] md:inline-flex"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span className="tabular-nums">Life Score {lifeScore}/100</span>
+          </button>
+        )}
+
         {syncStatus === 'error' ? (
           <button
             type="button"
@@ -117,7 +150,7 @@ export function Topbar({
           </button>
         ) : (
           <span
-            title="Dữ liệu được lưu trực tiếp lên Supabase"
+            title="Dữ liệu được đồng bộ trực tiếp với tài khoản của bạn"
             className={`hidden h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium sm:inline-flex ${
               syncStatus === 'saving' || syncStatus === 'loading'
                 ? 'bg-[var(--brand-soft)] text-[var(--brand)]'
@@ -147,27 +180,29 @@ export function Topbar({
           </span>
         )}
 
-        <div className="flex h-10 items-center rounded-full border border-[var(--edge-card)] bg-[var(--soft-2)] px-1.5">
-          <button
-            type="button"
-            onClick={onPrevMonth}
-            aria-label="Tháng trước"
-            className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted)] transition hover:bg-[var(--soft-3)] hover:text-[var(--ink)]"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-          <span className="min-w-24 px-1.5 text-center text-xs font-medium text-[var(--ink)] sm:min-w-28 sm:text-sm">
-            {monthLabel}
-          </span>
-          <button
-            type="button"
-            onClick={onNextMonth}
-            aria-label="Tháng sau"
-            className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted)] transition hover:bg-[var(--soft-3)] hover:text-[var(--ink)]"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        </div>
+        {showMonthPicker && (
+          <div className="flex h-10 items-center rounded-full border border-[var(--edge-card)] bg-[var(--soft-2)] px-1.5">
+            <button
+              type="button"
+              onClick={onPrevMonth}
+              aria-label="Tháng trước"
+              className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted)] transition hover:bg-[var(--soft-3)] hover:text-[var(--ink)]"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <span className="min-w-24 px-1.5 text-center text-xs font-medium text-[var(--ink)] sm:min-w-28 sm:text-sm">
+              {monthLabel}
+            </span>
+            <button
+              type="button"
+              onClick={onNextMonth}
+              aria-label="Tháng sau"
+              className="flex h-8 w-8 items-center justify-center rounded-full text-[var(--muted)] transition hover:bg-[var(--soft-3)] hover:text-[var(--ink)]"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        )}
 
         <button
           type="button"

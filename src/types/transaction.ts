@@ -91,10 +91,12 @@ export interface DebtItem {
   createdAt?: string
 }
 
+import type { LifeState } from './life'
+
 export type AnalyticsPeriod = 'month' | 'quarter' | 'year'
 
 export interface AppBackupData {
-  version: 1 | 2
+  version: 1 | 2 | 3
   exportedAt: string
   wallets?: Wallet[]
   transactions: Transaction[]
@@ -104,4 +106,5 @@ export interface AppBackupData {
   recurringItems: RecurringItem[]
   savingsGoals?: SavingsGoal[]
   debts?: DebtItem[]
+  lifeState?: LifeState
 }

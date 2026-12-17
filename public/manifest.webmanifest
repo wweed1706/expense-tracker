@@ -1,7 +1,7 @@
 {
-  "name": "ExpenseFlow — Personal Expense Tracker",
-  "short_name": "ExpenseFlow",
-  "description": "Quản lý tài chính cá nhân với giao diện Claret frosted-glass, đồng bộ trực tiếp qua Supabase.",
+  "name": "LifeFlow — Personal Life & Finance OS",
+  "short_name": "LifeFlow",
+  "description": "Hệ điều hành phát triển bản thân & tài chính cá nhân 360° với giao diện Claret frosted-glass, đồng bộ trực tiếp qua Supabase.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f5edf0",

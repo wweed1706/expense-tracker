@@ -25,6 +25,7 @@ import type {
 import { getMonthKey, summarizeTransactions } from '../utils/finance'
 import { formatCurrency } from '../utils/format'
 import { buildSmartCoachReport } from '../utils/insights'
+import type { HolisticLifeReport } from '../utils/lifeInsights'
 import { parseQuickAddVietnamese } from '../utils/quickAddParser'
 
 interface AiChatBubbleProps {
@@ -36,6 +37,7 @@ interface AiChatBubbleProps {
   walletMap: Record<string, Wallet>
   monthlyBudget: number
   savingsGoals: SavingsGoal[]
+  holisticReport: HolisticLifeReport
   onQuickSave: (tx: Omit<Transaction, 'id'>) => void
   onOpenPrefilledModal: (draft: Omit<Transaction, 'id'>) => void
   onOpenReceiptScanner: () => void
@@ -61,16 +63,16 @@ interface AiCoachResponse {
 }
 
 const QUICK_PROMPTS = [
-  { label: 'Phân tích sâu tháng này', question: '' },
+  { label: 'Đánh giá 360° tuần này', question: '' },
   {
-    label: 'Danh mục nào tốn nhất?',
+    label: 'Tương quan ngủ, mood & chi tiêu',
     question:
-      'Danh mục nào mình đang chi tiêu nhiều nhất tháng này và nên tối ưu thế nào?',
+      'Dựa trên dữ liệu của mình, giấc ngủ, tâm trạng và thói quen đang ảnh hưởng thế nào tới chi tiêu và hiệu suất?',
   },
   {
-    label: 'Gợi ý tiết kiệm',
+    label: 'Tối ưu kỷ luật & tiết kiệm',
     question:
-      'Với thu chi hiện tại, mình nên điều chỉnh gì để tăng tỷ lệ tiết kiệm?',
+      'Với Life Score và thu chi hiện tại, mình nên ưu tiên 3 hành động nào trong tuần tới để cân bằng cả sức khỏe lẫn tài chính?',
   },
 ]
 
@@ -83,6 +85,7 @@ export function AiChatBubble({
   walletMap,
   monthlyBudget,
   savingsGoals,
+  holisticReport,
   onQuickSave,
   onOpenPrefilledModal,
   onOpenReceiptScanner,
@@ -114,9 +117,14 @@ export function AiChatBubble({
     [transactions, selectedDate, categoryMap, monthlyBudget, savingsGoals],
   )
 
+  const combinedInsights = useMemo(() => {
+    const merged = [...holisticReport.insights, ...report.insights]
+    return merged.slice(0, 4)
+  }, [holisticReport.insights, report.insights])
+
   const hasWarning = useMemo(
-    () => report.insights.some((item) => item.severity === 'warning'),
-    [report.insights],
+    () => combinedInsights.some((item) => item.severity === 'warning'),
+    [combinedInsights],
   )
 
   // Live Quick-Add NLP detection inside chat input
@@ -270,6 +278,7 @@ export function AiChatBubble({
             savedAmount: g.savedAmount,
             targetAmount: g.targetAmount,
           })),
+          lifeContext: holisticReport.aiContext,
           question: question || undefined,
           history: nextHistory,
         }),
@@ -333,9 +342,9 @@ export function AiChatBubble({
   }
 
   const scoreTone =
-    report.healthScore >= 80
+    holisticReport.lifeScore >= 80
       ? 'bg-[var(--green-bg)] text-[var(--green)]'
-      : report.healthScore >= 60
+      : holisticReport.lifeScore >= 60
         ? 'bg-[var(--brand-soft)] text-[var(--brand)]'
         : 'bg-[var(--red-bg)] text-[var(--red)]'
 
@@ -368,7 +377,7 @@ export function AiChatBubble({
                   <h2 className="truncate text-sm font-semibold text-[var(--ink)]">
                     Trợ lý{' '}
                     <em className="font-serif-accent text-[1.12em] text-[var(--brand)]">
-                      tài chính AI
+                      LifeFlow AI
                     </em>
                   </h2>
                 </div>
@@ -377,7 +386,7 @@ export function AiChatBubble({
                   <span
                     className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${scoreTone}`}
                   >
-                    {report.healthScore}/100 · {report.healthLabel}
+                    Life {holisticReport.lifeScore}/100 · {holisticReport.lifeLabel}
                   </span>
                 </div>
               </div>
@@ -415,10 +424,10 @@ export function AiChatBubble({
             {/* Built-in Instant Statistical Insights Bubble */}
             <div className="rounded-[20px] rounded-tl-[6px] border border-[var(--line)] bg-[var(--soft)] p-3.5">
               <p className="text-xs font-semibold text-[var(--ink)]">
-                Xin chào! Bạn có thể gõ giao dịch nhanh (vd: &ldquo;cà phê 55k momo&rdquo;), quét hóa đơn hoặc hỏi phân tích {monthLabel.toLowerCase()}:
+                Xin chào! Mình theo dõi toàn diện 6 trụ cột LifeFlow của bạn. Hãy hỏi phân tích 360°, quét hóa đơn hoặc ghi nhanh thu chi:
               </p>
               <div className="mt-2.5 space-y-2">
-                {report.insights.map((item) => {
+                {combinedInsights.map((item) => {
                   const isWarn = item.severity === 'warning'
                   const isPos = item.severity === 'positive'
                   return (

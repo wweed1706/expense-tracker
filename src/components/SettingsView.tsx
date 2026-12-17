@@ -35,6 +35,7 @@ interface SettingsViewProps {
   categoryMap: Record<CategoryId, CategoryMeta>
   recurringItems: RecurringItem[]
   transactionCount: number
+  lifeSchemaReady?: boolean
   onAddCategory: (category: Omit<CategoryMeta, 'id' | 'isCustom'>) => void
   onDeleteCategory: (id: CategoryId) => void
   onAddRecurring: (item: Omit<RecurringItem, 'id'>) => void
@@ -69,6 +70,7 @@ export function SettingsView({
   categoryMap,
   recurringItems,
   transactionCount,
+  lifeSchemaReady = true,
   onAddCategory,
   onDeleteCategory,
   onAddRecurring,
@@ -157,6 +159,21 @@ export function SettingsView({
 
   return (
     <div className="space-y-4">
+      {!lifeSchemaReady && (
+        <div className="rounded-[22px] border border-[var(--amber)]/40 bg-[var(--amber-bg)] px-4 py-3 text-xs text-[var(--ink)]">
+          <p className="font-semibold text-[var(--amber)]">
+            Chế độ lưu đệm cục bộ đang bật cho các phân hệ Life OS mới
+          </p>
+          <p className="mt-0.5 text-[var(--ink-2)]">
+            Dữ liệu Thói quen, Sức khỏe, Công việc, Học tập và Nhật ký vẫn được lưu an toàn trên thiết bị này. Để kích hoạt đồng bộ đa thiết bị Supabase Realtime, hãy chạy file{' '}
+            <code className="rounded bg-[var(--soft-2)] px-1.5 py-0.5 font-semibold">
+              supabase/schema_v5_life_os.sql
+            </code>{' '}
+            trong Supabase SQL Editor.
+          </p>
+        </div>
+      )}
+
       <CloudSyncCard
         user={cloudSync.user}
         status={cloudSync.status}
@@ -386,10 +403,10 @@ export function SettingsView({
               </div>
               <div>
                 <p className="text-xs font-semibold text-[var(--ink)]">
-                  Sao lưu JSON
+                  Sao lưu LifeFlow JSON v3
                 </p>
                 <p className="text-[11px] text-[var(--muted)]">
-                  Toàn bộ dữ liệu & cài đặt
+                  Tài chính + toàn bộ dữ liệu Life OS
                 </p>
               </div>
             </button>
@@ -427,7 +444,7 @@ export function SettingsView({
               className="flex w-full items-center justify-center gap-2 rounded-full border border-[var(--line-2)] bg-[var(--soft)] px-4 py-2 text-xs font-medium text-[var(--ink-2)] transition hover:bg-[var(--soft-2)]"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              <span>Khôi phục dữ liệu mẫu ban đầu</span>
+              <span>Nạp bộ dữ liệu mẫu LifeFlow 360°</span>
             </button>
 
             {!confirmClear ? (

@@ -1,6 +1,6 @@
-# ExpenseFlow — Personal Finance & AI Expense Tracker
+# LifeFlow — Personal Life & Finance OS (Claret Dashboard)
 
-A modern personal finance web application built with **React 19**, **TypeScript**, **Vite 8**, **Tailwind CSS v4**, and **Supabase (Auth + Normalized PostgreSQL + RLS + Realtime)**, featuring a synchronized Light/Dark **Claret frosted-glass** design system and an integrated **AI Financial Assistant**.
+A full-spectrum personal self-tracking & finance web application (**Life OS**) built with **React 19**, **TypeScript**, **Vite 8**, **Tailwind CSS v4**, and **Supabase (Auth + Normalized PostgreSQL + RLS + Realtime)**, featuring a synchronized Light/Dark **Claret frosted-glass** design system and an integrated **AI Holistic Life Coach**.
 
 **Live Demo**: https://expense-tracker-eight-jade-43.vercel.app
 
@@ -60,6 +60,7 @@ npm run build
    - [`supabase/schema_v2_normalized.sql`](./supabase/schema_v2_normalized.sql) — 6 normalized tables + RLS
    - [`supabase/schema_v3_debts_realtime.sql`](./supabase/schema_v3_debts_realtime.sql) — `debts` table + Realtime publication
    - [`supabase/schema_v4_optimizations.sql`](./supabase/schema_v4_optimizations.sql) — atomic ACID RPCs (`replace_all_finance_data`, `delete_wallet_safe`, `delete_category_safe`), composite indexes, data constraints & RLS `initPlan` performance optimization
+   - [`supabase/schema_v5_life_os.sql`](./supabase/schema_v5_life_os.sql) — 7 Self-Tracking / Life OS tables (`habits`, `habit_logs`, `daily_metrics`, `tasks`, `focus_sessions`, `life_goals`, `learning_items`) + RLS + Realtime + atomic `replace_all_life_data` RPC
 2. Copy `.env.example` to `.env` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
 3. *(Optional — for AI Chat LLM & Receipt OCR)* Add server-side environment variables in **Vercel Project Settings → Environment Variables** (never use `VITE_` prefix):
    - `AI_PROVIDER`: `gemini` (free tier, supports Text + Vision OCR) or `openai-compatible` (DeepSeek / OpenRouter)

@@ -153,28 +153,28 @@ export function AuthScreen({
                 <div className="h-11 w-11 overflow-hidden rounded-[13px] shadow-md shadow-black/35">
                   <img
                     src="/icon-192.png"
-                    alt="ExpenseFlow"
+                    alt="LifeFlow"
                     className="h-full w-full object-cover"
                   />
                 </div>
                 <div>
                   <p className="text-base font-semibold tracking-tight text-white">
-                    ExpenseFlow
+                    LifeFlow
                   </p>
-                  <p className="text-xs text-white/65">Claret Personal Finance</p>
+                  <p className="text-xs text-white/65">Claret Personal Life OS</p>
                 </div>
               </div>
 
               <h1 className="mt-8 text-[28px] font-medium leading-tight tracking-[-0.6px] text-white sm:text-[32px]">
-                Quản lý tài chính{' '}
+                Hệ điều hành{' '}
                 <em className="font-serif-accent text-[1.12em] text-[#ff9bb5]">
-                  an toàn
+                  bản thân 360°
                 </em>{' '}
                 trên đám mây
               </h1>
               <p className="mt-3 text-sm leading-relaxed text-white/75">
-                Đăng nhập tài khoản cá nhân để theo dõi thu chi, ngân sách và mục tiêu tiết
-                kiệm đồng bộ trực tiếp trên Supabase ở mọi thiết bị.
+                Theo dõi trọn vẹn tài chính, thói quen, sức khỏe, sự tập trung, học tập và
+                tinh thần — đồng bộ an toàn qua Supabase ở mọi thiết bị.
               </p>
             </div>
 
